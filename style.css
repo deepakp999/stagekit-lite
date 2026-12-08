@@ -1,0 +1,70 @@
+:root {
+  --bg: #0f1115; --panel: #171a21; --line: #262b36; --text: #e8eaf0; --muted: #8a93a6;
+  --accent: #4fd1c5; --accent-ink: #062b28; --warn: #f6ad55;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+body.dragging { outline: 3px dashed var(--accent); outline-offset: -12px; }
+a { color: var(--accent); }
+
+header { padding: 20px 24px 8px; }
+header h1 { margin: 0; font-size: 1.5rem; letter-spacing: .3px; }
+header h1 span { color: var(--accent); font-weight: 500; }
+.tag { margin: 4px 0 0; color: var(--muted); font-size: .9rem; }
+
+main { flex: 1; display: grid; grid-template-columns: 280px 1fr; gap: 20px; padding: 16px 24px; }
+aside, #stage { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+@media (max-width: 760px) { main { grid-template-columns: 1fr; padding: 12px; } }
+
+.btn { background: #222734; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font: inherit; cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.btn:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.btn.sm { padding: 5px 10px; font-size: .85rem; }
+.upload { display: block; text-align: center; }
+
+.hint, .muted { color: var(--muted); }
+.small { font-size: .8rem; }
+.mono { font-variant-numeric: tabular-nums; }
+
+#library { list-style: none; padding: 0; margin: 12px 0; }
+#library li { display: flex; align-items: center; border-radius: 8px; }
+#library li.active { background: #222734; }
+#library .song { flex: 1; text-align: left; background: none; border: 0; color: var(--text); padding: 8px; cursor: pointer; font: inherit; display: flex; flex-direction: column; }
+#library .song small { color: var(--muted); }
+#library .del { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 8px; }
+#library .del:hover { color: var(--warn); }
+
+.empty { text-align: center; padding: 60px 20px; }
+.empty h2 { margin-top: 0; }
+
+#title { margin: 0 0 16px; }
+.transport { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.transport .play { width: 52px; height: 52px; border-radius: 50%; font-size: 1.1rem; }
+#seek { flex: 1; min-width: 160px; }
+
+.controls { display: flex; gap: 28px; flex-wrap: wrap; margin: 22px 0; align-items: flex-start; }
+.ctl { display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
+.ctl label { font-weight: 600; }
+.ctl .row { display: flex; gap: 8px; align-items: center; }
+.ctl input[type=range] { flex: 1; }
+.ctl.actions { flex-direction: row; align-self: center; gap: 8px; }
+
+input[type=range] { accent-color: var(--accent); }
+
+#tracks { display: flex; flex-direction: column; gap: 8px; }
+.track { display: grid; grid-template-columns: minmax(90px, 160px) 1fr auto auto; gap: 10px; align-items: center; background: #1c202a; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+.tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: capitalize; }
+.track button { width: 34px; height: 30px; border-radius: 6px; border: 1px solid var(--line); background: #222734; color: var(--muted); cursor: pointer; font-weight: 700; }
+.track .m.on { background: var(--warn); color: #2b1a05; border-color: var(--warn); }
+.track .s.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+.ad:empty, .ad { margin-top: 16px; }
+
+.busy, .toast { position: fixed; left: 50%; transform: translateX(-50%); padding: 10px 18px; border-radius: 999px; z-index: 10; }
+.busy { top: 16px; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.toast { bottom: 20px; background: #2a2f3c; border: 1px solid var(--line); }
+
+footer { padding: 12px 24px 24px; color: var(--muted); font-size: .85rem; }
+footer p { margin: 4px 0; }

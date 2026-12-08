@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StageKit Lite — free practice player: change key &amp; tempo, mix stems in your browser</title>
+  <meta name="description" content="Free online practice tool for musicians. Change a song's key and tempo, mute or solo stems, and export your mix. Runs entirely in your browser — your files never leave your device.">
+  <link rel="stylesheet" href="style.css">
+  <!-- Ads: paste the Google AdSense <script> here once the site is approved. -->
+</head>
+<body>
+  <header>
+    <h1>StageKit <span>Lite</span></h1>
+    <p class="tag">Practice tool for musicians · runs in your browser · your files never leave your device</p>
+  </header>
+
+  <main>
+    <aside>
+      <label class="btn primary upload">
+        + Add song
+        <input id="file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus" multiple hidden>
+      </label>
+      <p class="hint">Drop one file (full song) or several stems at once (vocals, drums, bass…).</p>
+      <ul id="library"></ul>
+      <p id="storage" class="muted small"></p>
+      <div class="ad" data-slot="sidebar"><!-- ad slot --></div>
+    </aside>
+
+    <section id="stage">
+      <div id="empty" class="empty">
+        <h2>Drop a song to start</h2>
+        <p>MP3, WAV, FLAC, M4A or OGG. Change the key to fit your voice, slow it down to learn a part, or mute a stem and play along.</p>
+        <p class="muted small">Coming soon: automatic stem separation, chords and lyrics — all in your browser.</p>
+      </div>
+
+      <div id="player" hidden>
+        <h2 id="title"></h2>
+
+        <div class="transport">
+          <button id="back" class="btn" aria-label="Back 5 seconds">−5s</button>
+          <button id="play" class="btn primary play" aria-label="Play">▶</button>
+          <button id="fwd" class="btn" aria-label="Forward 5 seconds">+5s</button>
+          <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position">
+          <span id="time" class="mono">0:00 / 0:00</span>
+        </div>
+
+        <div class="controls">
+          <div class="ctl">
+            <label for="key">Key</label>
+            <div class="row">
+              <button id="keyDown" class="btn sm" aria-label="Key down">−</button>
+              <input id="key" type="range" min="-6" max="6" step="1" value="0">
+              <button id="keyUp" class="btn sm" aria-label="Key up">+</button>
+            </div>
+            <span id="keyLabel" class="muted small"></span>
+          </div>
+          <div class="ctl">
+            <label for="tempo">Tempo</label>
+            <div class="row"><input id="tempo" type="range" min="50" max="150" step="5" value="100"></div>
+            <span id="tempoLabel" class="muted small"></span>
+          </div>
+          <div class="ctl actions">
+            <button id="reset" class="btn sm">Reset</button>
+            <button id="export" class="btn sm">Export mix (WAV)</button>
+          </div>
+        </div>
+
+        <h3>Mixer</h3>
+        <div id="tracks"></div>
+        <p class="muted small">Space = play/pause · ←/→ = skip 5 s</p>
+      </div>
+
+      <div class="ad" data-slot="content"><!-- ad slot --></div>
+    </section>
+  </main>
+
+  <div id="busy" class="busy" hidden></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <footer>
+    <p>Everything is processed on your device; songs are stored only in this browser. Only use music you have the right to use.</p>
+    <p class="small">Key/tempo engine: <a href="https://github.com/cutterbl/SoundTouchJS" rel="noopener">SoundTouchJS</a> (LGPL-2.1).</p>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
