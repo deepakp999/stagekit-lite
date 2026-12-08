@@ -30,6 +30,7 @@ Split any song into vocals, drums, bass and other with an AI model that runs on 
 | Feature | What it does |
 |---|---|
 | **Split into stems** | One click separates a full song into **Vocals, Drums, Bass and Other** with Meta's HTDemucs v4 model, running in your browser on the GPU (WebGPU) or CPU. The ~180 MB model downloads once and is cached. You can go back to the full mix at any time. |
+| **Chords (optional)** | Turn on **Show chords** to see the current and next chord, a tappable chord strip and the song's key. Chords follow your key change. Off by default, so singers don't see it. |
 | **Add songs** | Drop one full song, or several stems at once (vocals, drums, bass, …) and they become one multitrack song. Accepts MP3, WAV, FLAC, M4A/AAC, OGG and Opus. |
 | **Key change** | Shift every track ±6 semitones without changing the speed. |
 | **Speed** | 50–150% (presets 50 / 75 / 90 / 100 / 110%) without changing the key. |
@@ -79,6 +80,7 @@ StageKit Lite is a static site with **no build step, no framework and no backend
 - **Playback & mixing:** the Web Audio API. Each track is decoded to an `AudioBuffer`, played through its own gain node, and all tracks start on the same clock so they stay in sync.
 - **Key & speed:** [SoundTouchJS](https://github.com/cutterbl/SoundTouchJS) renders each track in its own **Web Worker**, so the page stays responsive. Input is padded so the end of the song isn't clipped, and output is trimmed to the exact expected length.
 - **Stem separation:** [HTDemucs v4](https://github.com/facebookresearch/demucs) exported to ONNX ([demucs-web](https://github.com/timcsy/demucs-web)) runs in a Web Worker with [ONNX Runtime Web](https://onnxruntime.ai/), on **WebGPU** when available and WebAssembly otherwise. The song is resampled to 44.1 kHz, processed in overlapping ~7.8 s segments and cross-faded back together. The model is fetched from Hugging Face and kept in Cache Storage; ONNX Runtime loads from jsDelivr. Neither is hosted by this site.
+- **Chords & key:** our own detector (no extra libraries), run in a Web Worker: the harmony tracks (bass + other when stems exist, else the full mix) are mixed to mono at 11 kHz, turned into 12-note chroma with an FFT, matched against 24 major/minor triad templates, and smoothed with a Viterbi pass so chords don't flicker. The key comes from which key's chords cover the most time, weighting the home chord. Results are saved with the song. A 4-minute song takes about 1–2 seconds.
 - **Loop:** the playhead is checked every animation frame and jumps back to the loop start at the loop end.
 - **Export:** an `OfflineAudioContext` renders the current mix, which is encoded to 16-bit WAV in the browser.
 - **Storage:** songs (original file blobs) and per-song settings live in IndexedDB.
@@ -96,6 +98,10 @@ js/store.js             IndexedDB song library
 js/separate.js          Stem separation: decode at 44.1 kHz, run worker, build WAV stems
 js/separate-worker.js   Web Worker: model download/cache, ONNX Runtime (WebGPU/WASM), HTDemucs
 js/config.js            Model and ONNX Runtime URLs
+js/chords.js            Chord + key detection (chroma, triad templates, Viterbi)
+js/chords-worker.js     Web Worker wrapper for chord detection
+worker.js               Cloudflare Worker: serves the AI model from this site, everything else as static files
+wrangler.jsonc          Cloudflare Workers config (static assets + preview builds)
 js/ads.js               Google AdSense loader (publisher ID + optional slot IDs)
 vendor/soundtouch.js    SoundTouchJS 0.3.0 (LGPL-2.1, unmodified)
 vendor/demucs/          demucs-web 1.0.2 processor + FFT (MIT, unmodified)
@@ -138,7 +144,7 @@ The domain's `ads.txt` is served at `lumivoxx.com/ads.txt` and covers all `lumiv
 - [x] Practice player: key, speed, mixer, local library, WAV export
 - [x] A–B loop, speed presets, help dialog, mobile layout
 - [x] **Stem separation in the browser** (HTDemucs via ONNX Runtime Web, WebGPU/WASM)
-- [ ] **Chord detection** (Essentia.js)
+- [x] **Chord & key detection** (optional, major/minor)
 - [ ] **Lyrics transcription** (Whisper via Transformers.js)
 - [ ] Waveform view and MP3 export
 - [ ] Offline support (PWA)
