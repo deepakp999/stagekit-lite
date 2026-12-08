@@ -68,17 +68,22 @@ async function createSession(ort, bytes) {
 self.onmessage = async (e) => {
   if (e.data?.type !== "run") return;
   const { left, right } = e.data;
+  let step = "start";
   try {
     post({ type: "status", phase: "init" });
+    step = "engine";
     const ort = await import(ORT_URL);
     ort.env.wasm.wasmPaths = ORT_WASM_BASE;
     // Multi-threading needs cross-origin isolation, which would block ads; use what's available.
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 
+    step = "model";
     const bytes = await loadModelBytes();
     post({ type: "status", phase: "prepare" });
+    step = "session";
     const { session, backend } = await createSession(ort, bytes);
 
+    step = "separate";
     const started = performance.now();
     const proc = new DemucsProcessor({
       ort,
@@ -97,6 +102,6 @@ self.onmessage = async (e) => {
     try { await session.release(); } catch {}
   } catch (err) {
     console.error(err);
-    post({ type: "error", message: String(err?.message || err) });
+    post({ type: "error", step, message: String(err?.message || err) });
   }
 };

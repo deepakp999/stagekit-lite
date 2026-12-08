@@ -217,11 +217,16 @@ async function startSeparation() {
     sepJob = null;
     if (!wasCancelled) {
       console.error(e);
-      toast(/memory|allocat|OOM/i.test(e.message)
+      const why = {
+        engine: "Couldn't load the AI engine (onnxruntime from cdn.jsdelivr.net). An ad blocker or network filter may be blocking it.",
+        model: "Couldn't download the AI model from huggingface.co. Check your connection or ad blocker and try again.",
+        session: "Couldn't start the AI model in this browser. Try the latest Chrome or Edge.",
+        separate: "Separation stopped partway. This device may not have enough memory; try a shorter song.",
+      }[e.step];
+      const msg = /memory|allocat|OOM/i.test(e.message)
         ? "Not enough memory to separate this song on this device. Try a shorter song or a laptop."
-        : /download|fetch|network/i.test(e.message)
-          ? "Couldn't download the AI model. Check your connection and try again."
-          : "Separation failed in this browser. Try the latest Chrome or Edge.");
+        : why || "Separation failed in this browser. Try the latest Chrome or Edge.";
+      toast(`${msg} (Details: ${e.message.slice(0, 160)})`);
     }
   } finally {
     updateSepUI();

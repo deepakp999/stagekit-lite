@@ -50,7 +50,7 @@ export function separate(blob, onStatus) {
         const m = e.data;
         if (m.type === "status") onStatus(m);
         else if (m.type === "done") resolve(m);
-        else if (m.type === "error") reject(new Error(m.message));
+        else if (m.type === "error") { const err = new Error(m.message); err.step = m.step; reject(err); }
       };
       worker.onerror = (e) => reject(new Error(e.message || "Separation worker failed"));
       worker.postMessage({ type: "run", left, right }, [left.buffer, right.buffer]);
