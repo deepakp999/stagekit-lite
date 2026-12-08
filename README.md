@@ -30,6 +30,7 @@ Split any song into vocals, drums, bass and other with an AI model that runs on 
 | Feature | What it does |
 |---|---|
 | **Split into stems** | One click separates a full song into **Vocals, Drums, Bass and Other** with Meta's HTDemucs v4 model, running in your browser on the GPU (WebGPU) or CPU. The ~180 MB model downloads once and is cached. You can go back to the full mix at any time. |
+| **Lyrics (optional)** | Turn on **Lyrics** to write out the words with Whisper running on your device (Standard ~75–145 MB or Better for Indian languages ~250–410 MB depending on GPU/CPU, downloaded once). Uses the vocals stem when available. Lines highlight as the song plays, tap to jump, edit to fix mistakes. **Find official lyrics** opens a licensed lyrics site. Nothing is uploaded and the site never hosts lyrics. |
 | **Chords (optional)** | Turn on **Show chords** to see the current and next chord, a tappable chord strip and the song's key. Chords follow your key change. Off by default, so singers don't see it. |
 | **Add songs** | Drop one full song, or several stems at once (vocals, drums, bass, …) and they become one multitrack song. Accepts MP3, WAV, FLAC, M4A/AAC, OGG and Opus. |
 | **Key change** | Shift every track ±6 semitones without changing the speed. |
@@ -65,6 +66,7 @@ Changing key or speed takes a few seconds per song while the audio is processed;
 - All audio processing happens **on your device** in the browser. Files are never uploaded.
 - Songs are stored in your browser's IndexedDB. Delete them from the song list or by clearing this site's data.
 - The site shows Google AdSense ads, which use cookies. See [privacy.html](privacy.html).
+- Lyrics are transcribed from your own file on your device and shown only to you. StageKit Lite does not host, store or distribute lyrics. **Find official lyrics** links to a licensed provider.
 - Only use music you have the right to use.
 
 ## Browser support
@@ -81,6 +83,7 @@ StageKit Lite is a static site with **no build step, no framework and no backend
 - **Key & speed:** [SoundTouchJS](https://github.com/cutterbl/SoundTouchJS) renders each track in its own **Web Worker**, so the page stays responsive. Input is padded so the end of the song isn't clipped, and output is trimmed to the exact expected length.
 - **Stem separation:** [HTDemucs v4](https://github.com/facebookresearch/demucs) exported to ONNX ([demucs-web](https://github.com/timcsy/demucs-web)) runs in a Web Worker with [ONNX Runtime Web](https://onnxruntime.ai/), on **WebGPU** when available and WebAssembly otherwise. The song is resampled to 44.1 kHz, processed in overlapping ~7.8 s segments and cross-faded back together. The model is fetched from Hugging Face and kept in Cache Storage; ONNX Runtime loads from jsDelivr. Neither is hosted by this site.
 - **Chords & key:** our own detector (no extra libraries), run in a Web Worker: the harmony tracks (bass + other when stems exist, else the full mix) are mixed to mono at 11 kHz, turned into 12-note chroma with an FFT, matched against 24 major/minor triad templates, and smoothed with a Viterbi pass so chords don't flicker. The key comes from which key's chords cover the most time, weighting the home chord. Results are saved with the song. A 4-minute song takes about 1–2 seconds.
+- **Lyrics:** [Whisper](https://github.com/openai/whisper) (base or small, ONNX) via [Transformers.js](https://github.com/huggingface/transformers.js) in a Web Worker, on WebGPU when available. The vocals stem (or full mix) is resampled to 16 kHz and transcribed in 30 s windows with timestamps. Near-silent windows are skipped and typical Whisper filler on instrumental parts ("Thank you for watching", music symbols) is filtered out. Model files are served through the site's own `/hf/` route (allow-listed repos only). Lyrics are stored with the song in the browser and are never sent anywhere.
 - **Loop:** the playhead is checked every animation frame and jumps back to the loop start at the loop end.
 - **Export:** an `OfflineAudioContext` renders the current mix, which is encoded to 16-bit WAV in the browser.
 - **Storage:** songs (original file blobs) and per-song settings live in IndexedDB.
@@ -100,7 +103,8 @@ js/separate-worker.js   Web Worker: model download/cache, ONNX Runtime (WebGPU/W
 js/config.js            Model and ONNX Runtime URLs
 js/chords.js            Chord + key detection (chroma, triad templates, Viterbi)
 js/chords-worker.js     Web Worker wrapper for chord detection
-worker.js               Cloudflare Worker: serves the AI model from this site, everything else as static files
+js/lyrics-worker.js     Web Worker: Whisper transcription (Transformers.js), progress, filtering
+worker.js               Cloudflare Worker: serves AI model files from this site (/models, /hf), everything else as static files
 wrangler.jsonc          Cloudflare Workers config (static assets + preview builds)
 js/ads.js               Google AdSense loader (publisher ID + optional slot IDs)
 vendor/soundtouch.js    SoundTouchJS 0.3.0 (LGPL-2.1, unmodified)
@@ -145,7 +149,7 @@ The domain's `ads.txt` is served at `lumivoxx.com/ads.txt` and covers all `lumiv
 - [x] A–B loop, speed presets, help dialog, mobile layout
 - [x] **Stem separation in the browser** (HTDemucs via ONNX Runtime Web, WebGPU/WASM)
 - [x] **Chord & key detection** (optional, major/minor)
-- [ ] **Lyrics transcription** (Whisper via Transformers.js)
+- [x] **Lyrics transcription** (Whisper via Transformers.js) + link to licensed lyrics
 - [ ] Waveform view and MP3 export
 - [ ] Offline support (PWA)
 

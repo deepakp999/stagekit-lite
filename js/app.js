@@ -2,7 +2,7 @@ import { Engine } from "./engine.js";
 import { saveSong, getSong, deleteSong, listSongs, storageEstimate } from "./store.js";
 import { initAds } from "./ads.js";
 import { separate, isModelCached, hasWebGPU } from "./separate.js";
-import { MODEL_SIZE_MB } from "./config.js";
+import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE } from "./config.js";
 import { SR as CHORD_SR, chordName, keyName, keyUsesFlats } from "./chords.js";
 
 const $ = (s) => document.querySelector(s);
@@ -15,7 +15,11 @@ let chordJob = null;        // songId being analysed
 let chordIdx = -1;          // current chord index (for highlighting)
 let showChords = false;
 try { showChords = localStorage.getItem("skl-chords") === "1"; } catch {}
-let sepJob = null;          // { songId, title, job } while a separation runs
+let sepJob = null;
+let lyrJob = null;          // { songId, title, worker } while transcribing
+let lyrIdx = -1;
+let showLyrics = false;
+try { showLyrics = localStorage.getItem("skl-lyrics") === "1"; } catch {}          // { songId, title, job } while a separation runs
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -87,6 +91,7 @@ async function openSong(id) {
     updateSepUI();
     renderTracks();
     renderChords();
+    renderLyrics();
     renderLibrary();
     if (st.semitones || (st.tempo && st.tempo !== 1)) await applyKeyTempo();
   } catch (e) {
@@ -165,6 +170,22 @@ function renderTracks() {
 }
 const refreshRows = () => document.querySelectorAll(".track").forEach((r) => r._sync());
 
+// ---------- heavy AI jobs: one at a time, and be honest on small devices ----------
+
+const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+const LOW_MEMORY = IS_MOBILE || (navigator.deviceMemory && navigator.deviceMemory <= 4);
+
+function busyWithOtherJob(kind) {
+  if (kind !== "stems" && sepJob) return `Splitting stems for “${sepJob.title}” is still running. Start this when it finishes, to avoid running out of memory.`;
+  if (kind !== "lyrics" && lyrJob) return `Writing lyrics for “${lyrJob.title}” is still running. Start this when it finishes, to avoid running out of memory.`;
+  return null;
+}
+
+function okOnThisDevice(what, mb) {
+  if (!LOW_MEMORY) return true;
+  return confirm(`${what} needs ${mb ? `a ${mb} MB download and ` : ""}1–2 GB of free memory. ${IS_MOBILE ? "Phones" : "Devices with 4 GB of RAM or less"} often run out of memory and reload the page. A laptop or desktop with Chrome or Edge works best.\n\nTry anyway?`);
+}
+
 // ---------- stem separation ----------
 
 async function updateSepUI() {
@@ -176,7 +197,8 @@ async function updateSepUI() {
   if (single && !running) {
     const cached = await isModelCached();
     const speed = (await hasWebGPU()) ? "Usually 1–3 minutes on this browser." : "This browser has no GPU support, so it runs on the CPU and can take 10+ minutes. Chrome or Edge on a laptop is fastest.";
-    $("#sepNote").textContent = (cached ? "AI model ready. " : `First time only: downloads the AI model (~${MODEL_SIZE_MB} MB). `) + speed;
+    $("#sepNote").textContent = (cached ? "AI model ready. " : `First time only: downloads the AI model (~${MODEL_SIZE_MB} MB). `) + speed
+      + (LOW_MEMORY ? " ⚠️ Needs 1–2 GB of free memory, so it may not work on phones." : "");
   }
 }
 
@@ -198,11 +220,14 @@ function sepStatus(m) {
     detail.textContent = `Part ${m.currentSegment} of ${m.totalSegments} · ${m.backend === "webgpu" ? "using your GPU" : "using your CPU"}${eta}`;
     bar.style.width = `${32 + Math.round(m.progress * 66)}%`;
   }
-  else if (m.phase === "saving") { title.textContent = "Saving stems…"; detail.textContent = ""; bar.style.width = "99%"; }
+  else if (m.phase === "saving") { title.textContent = "Saving stems…"; detail.textContent = "Writing 4 files to this browser — usually a few seconds"; bar.style.width = "99%"; }
 }
 
 async function startSeparation() {
   if (!current || sepJob) return;
+  const busy = busyWithOtherJob("stems");
+  if (busy) return toast(busy);
+  if (!okOnThisDevice("Splitting into stems", (await isModelCached()) ? 0 : MODEL_SIZE_MB)) return;
   const song = current;
   const job = separate(song.tracks[0].blob, sepStatus);
   sepJob = { songId: song.id, title: song.title, job };
@@ -230,7 +255,9 @@ async function startSeparation() {
         session: "Couldn't start the AI model in this browser. Try the latest Chrome or Edge.",
         separate: "Separation stopped partway. This device may not have enough memory; try a shorter song.",
       }[e.step];
-      const msg = /memory|allocat|OOM/i.test(e.message)
+      const msg = /quota|abort|storage/i.test(`${e.name} ${e.message}`)
+        ? "The stems were made but your browser has no room to save them. Delete a song or two (or free up disk space) and try again."
+        : /memory|allocat|OOM/i.test(e.message)
         ? "Not enough memory to separate this song on this device. Try a shorter song or a laptop."
         : why || "Separation failed in this browser. Try the latest Chrome or Edge.";
       toast(`${msg} (Details: ${e.message.slice(0, 160)})`);
@@ -368,6 +395,217 @@ function updateChordNow(force = false) {
   $("#chordIn").textContent = secs != null && secs < 10 ? `in ${secs.toFixed(1)} s` : "";
 }
 
+// ---------- lyrics ----------
+
+const officialLyricsUrl = (title) => `https://www.musixmatch.com/search?query=${encodeURIComponent(title || "")}`;
+
+// The words come out far better from the vocals stem than from the full mix.
+async function vocalSignal() {
+  const voc = engine.tracks.find((t) => /vocal|voice/i.test(t.name));
+  const use = voc ? [voc] : engine.tracks;
+  const dur = Math.max(...use.map((t) => t.original.duration));
+  const off = new OfflineAudioContext(1, Math.ceil(dur * 16000), 16000);
+  for (const t of use) {
+    const src = off.createBufferSource();
+    src.buffer = t.original;
+    src.connect(off.destination);
+    src.start(0);
+  }
+  const r = await off.startRendering();
+  return { audio: r.getChannelData(0).slice(), source: voc ? "vocals" : "mix" };
+}
+
+let lyrModelReady = false;
+function lyrStatus(m) {
+  const title = $("#lyrTitle"), detail = $("#lyrDetail"), bar = $("#lyrBar");
+  if (m.phase === "prepare") { title.textContent = "Preparing the vocals…"; detail.textContent = ""; bar.style.width = "2%"; }
+  else if (m.phase === "init") { title.textContent = "Loading the speech model…"; detail.textContent = ""; bar.style.width = "4%"; }
+  else if (m.phase === "model") {
+    if (lyrModelReady) { title.textContent = "Loading the speech model…"; detail.textContent = "From this browser"; return; }
+    title.textContent = "Downloading the speech model (first time only)…";
+    detail.textContent = `${(m.loaded / 1e6).toFixed(0)} of ${(m.total / 1e6).toFixed(0)} MB`;
+    bar.style.width = `${4 + Math.round((m.loaded / (m.total || 1)) * 26)}%`;
+  }
+  else if (m.phase === "transcribe") {
+    title.textContent = `Writing out the lyrics… ${Math.round(m.progress * 100)}%`;
+    const eta = m.part > 1 && m.eta > 3 ? ` · about ${m.eta > 90 ? Math.round(m.eta / 60) + " min" : Math.round(m.eta) + " s"} left` : "";
+    detail.textContent = `Part ${m.part} of ${m.parts} · ${m.backend === "webgpu" ? "using your GPU" : "using your CPU"} · ${m.lines} lines so far${eta}`;
+    bar.style.width = `${30 + Math.round(m.progress * 68)}%`;
+  }
+}
+
+// Which device the transcriber will use, to show honest download sizes.
+let whisperDevice = null;
+async function getWhisperDevice() {
+  if (whisperDevice) return whisperDevice;
+  try {
+    const a = navigator.gpu && (await navigator.gpu.requestAdapter());
+    whisperDevice = a ? (a.features.has("shader-f16") ? "gpu16" : "gpu") : "cpu";
+  } catch { whisperDevice = "cpu"; }
+  return whisperDevice;
+}
+
+async function whisperCached(modelKey) {
+  try {
+    const keys = await (await caches.open(WHISPER_CACHE)).keys();
+    return keys.some((k) => k.url.includes(WHISPER_MODELS[modelKey].id) && k.url.endsWith(".onnx"));
+  } catch { return false; }
+}
+
+async function refreshModelOptions() {
+  const dev = await getWhisperDevice();
+  const sel = $("#lyrModel");
+  for (const opt of sel.options) {
+    const m = WHISPER_MODELS[opt.value];
+    const ready = await whisperCached(opt.value);
+    opt.textContent = `${m.label} (${ready ? "downloaded" : `~${m.mb[dev]} MB, once`})`;
+  }
+}
+
+async function startLyrics() {
+  const busy = busyWithOtherJob("lyrics");
+  if (busy) return toast(busy);
+  if (!okOnThisDevice("Writing out lyrics", (await whisperCached($("#lyrModel").value)) ? 0 : WHISPER_MODELS[$("#lyrModel").value].mb.cpu)) return;
+  // Ask the browser not to evict big model files (granted silently by most browsers for engaged sites).
+  try { await navigator.storage?.persist?.(); } catch {}
+  if (!current || lyrJob) return;
+  const song = current;
+  const model = $("#lyrModel").value, language = $("#lyrLang").value;
+  try { localStorage.setItem("skl-lyr-prefs", JSON.stringify({ model, language })); } catch {}
+  lyrModelReady = await whisperCached(model);
+  lyrJob = { songId: song.id, title: song.title, worker: null };
+  renderLyrics();
+  lyrStatus({ phase: "prepare" });
+  let step = "prepare";
+  try {
+    const { audio, source } = await vocalSignal();
+    if (!lyrJob) return;
+    const worker = new Worker(new URL("./lyrics-worker.js", import.meta.url), { type: "module" });
+    lyrJob.worker = worker;
+    const result = await new Promise((resolve, reject) => {
+      worker.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === "status") lyrStatus(m);
+        else if (m.type === "done") resolve(m);
+        else if (m.type === "error") { step = m.step; reject(new Error(m.message)); }
+      };
+      worker.onerror = (e) => reject(new Error(e.message || "Lyrics worker failed"));
+      worker.postMessage({ type: "run", audio, model, language }, [audio.buffer]);
+    });
+    worker.terminate();
+    const fresh = await getSong(song.id);
+    if (!fresh) return;
+    fresh.lyrics = { lines: result.lines, model, language, source, created: Date.now() };
+    await saveSong(fresh);
+    if (current?.id === song.id) current.lyrics = fresh.lyrics;
+    const msg = result.lines.length ? `Lyrics ready: ${result.lines.length} lines. Tap a line to jump there.` : "No clear singing found. Try “Split into stems” first, and check the song language.";
+    toast(result.cached === false ? `${msg} Note: your browser didn't keep the speech model (low disk space?), so it will download again next time.` : msg);
+    refreshModelOptions();
+  } catch (e) {
+    if (lyrJob) {
+      console.error(e);
+      const why = { engine: "Couldn't load the speech engine (cdn.jsdelivr.net). An ad blocker may be blocking it.",
+                    model: "Couldn't download the speech model. Check your connection and try again.",
+                    transcribe: "Transcription stopped partway. This device may be low on memory; try the Standard quality." }[step];
+      toast(`${why || "Transcription failed in this browser. Try the latest Chrome or Edge."} (Details: ${e.message.slice(0, 140)})`);
+    }
+  } finally {
+    lyrJob?.worker?.terminate();
+    lyrJob = null;
+    renderLyrics();
+  }
+}
+
+function cancelLyrics() {
+  if (!lyrJob) return;
+  lyrJob.worker?.terminate();
+  lyrJob = null;
+  renderLyrics();
+  toast("Transcription cancelled.");
+}
+
+function renderLyrics() {
+  $("#lyricsToggle").checked = showLyrics;
+  const panel = $("#lyricsPanel");
+  panel.hidden = !showLyrics || !current;
+  lyrIdx = -1;
+  if (panel.hidden) return;
+  const running = lyrJob && lyrJob.songId === current.id;
+  const L = current.lyrics;
+  $("#lyricsProgress").hidden = !running;
+  $("#lyricsSetup").hidden = running || !!L;
+  $("#lyricsView").hidden = running || !L;
+  for (const a of ["#lyrFind", "#lyrFind2"]) $(a).href = officialLyricsUrl(current.title);
+
+  if (!L && !running) {
+    const busyElsewhere = lyrJob && lyrJob.songId !== current.id;
+    $("#lyrStart").disabled = !!busyElsewhere;
+    const hasVocals = engine.tracks.some((t) => /vocal|voice/i.test(t.name));
+    refreshModelOptions();
+    $("#lyrNote").textContent = busyElsewhere ? `Busy with “${lyrJob.title}”. Try again when it finishes.`
+      : hasVocals ? "Using the Vocals stem for best accuracy."
+      : "Tip: click “Separate stems” first. Listening to the vocals alone gives much better lyrics.";
+  }
+  if (L) {
+    const box = $("#lyricsLines");
+    box.innerHTML = "";
+    box.classList.remove("editing");
+    $("#lyrEdit").textContent = "✎ Edit";
+    if (!L.lines.length) box.innerHTML = `<p class="empty">No clear singing was found. Try Redo with a specific language, or split into stems first.</p>`;
+    L.lines.forEach((ln, i) => {
+      const d = document.createElement("div");
+      d.className = "line";
+      d.textContent = ln.text;
+      d.title = fmt(ln.start / 1);
+      d.onclick = () => { if (!box.classList.contains("editing")) engine.seek(ln.start / engine.tempo + 0.01); };
+      d.onblur = () => {
+        const t = d.textContent.trim();
+        if (t !== ln.text) { ln.text = t; saveSong(current); }
+      };
+      box.appendChild(d);
+    });
+    const lang = $("#lyrLang").querySelector(`option[value="${L.language}"]`)?.textContent || L.language;
+    $("#lyrMeta").textContent = `Transcribed on this device · ${lang} · ${L.source === "vocals" ? "from the vocals stem" : "from the full mix"} · may contain mistakes`;
+  }
+  updateLyricNow(true);
+}
+
+function updateLyricNow(force = false) {
+  const L = current?.lyrics;
+  if (!showLyrics || !L?.lines.length || $("#lyricsView").hidden) return;
+  const box = $("#lyricsLines");
+  if (box.classList.contains("editing")) return;
+  const t = engine.position * engine.tempo;
+  let i = -1;
+  for (let k = 0; k < L.lines.length; k++) { if (L.lines[k].start <= t + 0.15) i = k; else break; }
+  if (i === lyrIdx && !force) return;
+  lyrIdx = i;
+  box.querySelector(".now")?.classList.remove("now");
+  const el = box.children[i];
+  if (el) {
+    el.classList.add("now");
+    box.scrollTop = el.offsetTop - box.offsetTop - box.clientHeight / 2 + el.clientHeight / 2;
+  }
+}
+
+function toggleEditLyrics() {
+  const box = $("#lyricsLines");
+  const editing = !box.classList.contains("editing");
+  box.classList.toggle("editing", editing);
+  box.querySelectorAll(".line").forEach((d) => (d.contentEditable = editing ? "plaintext-only" : "false"));
+  $("#lyrEdit").textContent = editing ? "✓ Done" : "✎ Edit";
+  if (!editing) { saveSong(current); updateLyricNow(true); }
+}
+
+async function redoLyrics() {
+  if (!current?.lyrics || !confirm("Transcribe this song again? Your edits will be replaced.")) return;
+  if (current.lyrics.language && current.lyrics.language !== "auto") $("#lyrLang").value = current.lyrics.language;
+  $("#lyrModel").value = current.lyrics.model || "base";
+  delete current.lyrics;
+  await saveSong(current);
+  renderLyrics();
+}
+
 // ---------- loop ----------
 
 function setLoopPoint(which) {
@@ -417,6 +655,7 @@ function tick() {
   if (!$("#seek").matches(":active")) $("#seek").value = frac * 1000;
   $("#fill").style.width = `${frac * 100}%`;
   updateChordNow();
+  updateLyricNow();
   if (!engine.playing && $("#play").textContent !== "▶") updateLabels();
   requestAnimationFrame(tick);
 }
@@ -506,6 +745,22 @@ $("#chordsToggle").onchange = (e) => {
   try { localStorage.setItem("skl-chords", showChords ? "1" : "0"); } catch {}
   renderChords();
 };
+$("#lyricsToggle").onchange = (e) => {
+  showLyrics = e.target.checked;
+  try { localStorage.setItem("skl-lyrics", showLyrics ? "1" : "0"); } catch {}
+  renderLyrics();
+};
+for (const [k, m] of Object.entries(WHISPER_MODELS)) $("#lyrModel").add(new Option(m.label, k));
+try {
+  const prefs = JSON.parse(localStorage.getItem("skl-lyr-prefs") || "{}");
+  if (prefs.model) $("#lyrModel").value = prefs.model;
+  if (prefs.language && prefs.language !== "auto") $("#lyrLang").value = prefs.language;
+} catch {}
+$("#lyrStart").onclick = startLyrics;
+$("#lyrModel").onchange = refreshModelOptions;
+$("#lyrCancel").onclick = cancelLyrics;
+$("#lyrEdit").onclick = toggleEditLyrics;
+$("#lyrRedo").onclick = redoLyrics;
 $("#sepBtn").onclick = startSeparation;
 $("#sepCancel").onclick = cancelSeparation;
 $("#unsplitBtn").onclick = restoreFullMix;
@@ -525,7 +780,7 @@ $("#export").onclick = async () => {
 };
 
 document.addEventListener("keydown", (e) => {
-  if (e.target.closest("input, textarea, dialog") || $("#player").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest("input, textarea, select, dialog") || e.target.isContentEditable || $("#player").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (e.code === "Space") { e.preventDefault(); $("#play").click(); }
   else if (e.key === "ArrowLeft") $("#back").click();

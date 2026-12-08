@@ -7,10 +7,19 @@ const MODELS = {
     "https://huggingface.co/timcsy/demucs-web-onnx/resolve/main/htdemucs_embedded.onnx",
 };
 
+// Hugging Face repos whose files may be fetched through /hf/<org>/<repo>/resolve/<rev>/<file>.
+const HF_REPOS = new Set(["onnx-community/whisper-base", "onnx-community/whisper-small"]);
+
+function hfUpstream(pathname) {
+  const m = pathname.match(/^\/hf\/([\w.-]+\/[\w.-]+)\/resolve\/([\w.-]+)\/(.+)$/);
+  if (!m || !HF_REPOS.has(m[1]) || m[3].includes("..")) return null;
+  return `https://huggingface.co/${m[1]}/resolve/${m[2]}/${m[3]}`;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const upstream = MODELS[url.pathname];
+    const upstream = MODELS[url.pathname] || hfUpstream(url.pathname);
     if (!upstream) return env.ASSETS.fetch(request);
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
 
@@ -19,11 +28,12 @@ export default {
     let res = await cache.match(key);
     if (!res) {
       const up = await fetch(upstream, { cf: { cacheEverything: true, cacheTtl: 60 * 60 * 24 * 30 } });
+      if (up.status === 404) return new Response("Not found", { status: 404 });
       if (!up.ok) return new Response(`Model unavailable (upstream ${up.status})`, { status: 502 });
       res = new Response(up.body, {
         status: 200,
         headers: {
-          "Content-Type": "application/octet-stream",
+          "Content-Type": up.headers.get("Content-Type") || "application/octet-stream",
           "Content-Length": up.headers.get("Content-Length") || "",
           "Cache-Control": "public, max-age=31536000, immutable",
         },

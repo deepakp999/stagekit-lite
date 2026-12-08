@@ -10,11 +10,32 @@ import { DemucsProcessor } from "../vendor/demucs/processor.js";
 
 const post = (msg, transfer) => self.postMessage(msg, transfer || []);
 
-// Download the model once and keep it in the browser's Cache Storage.
+// 16-bit stereo WAV as an ArrayBuffer. Int16Array writes are ~10x faster than DataView per sample.
+function wav16(left, right, sr) {
+  const n = left.length;
+  const buf = new ArrayBuffer(44 + n * 4);
+  const dv = new DataView(buf);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, "RIFF"); dv.setUint32(4, 36 + n * 4, true); str(8, "WAVE");
+  str(12, "fmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 2, true);
+  dv.setUint32(24, sr, true); dv.setUint32(28, sr * 4, true); dv.setUint16(32, 4, true); dv.setUint16(34, 16, true);
+  str(36, "data"); dv.setUint32(40, n * 4, true);
+  const pcm = new Int16Array(buf, 44, n * 2);
+  for (let i = 0, j = 0; i < n; i++, j += 2) {
+    const l = left[i] < -1 ? -1 : left[i] > 1 ? 1 : left[i];
+    const r = right[i] < -1 ? -1 : right[i] > 1 ? 1 : right[i];
+    pcm[j] = l < 0 ? l * 32768 : l * 32767;
+    pcm[j + 1] = r < 0 ? r * 32768 : r * 32767;
+  }
+  return buf;
+}
+
+// Download the model once and keep it in the browser's Cache Storage (on disk).
+// The download streams straight to disk, so it never sits in memory twice; we read it back once.
 async function loadModelBytes() {
   let cache = null;
   try { cache = await caches.open(MODEL_CACHE); } catch {}
-  const hit = cache && (await cache.match(MODEL_URL));
+  let hit = cache && (await cache.match(MODEL_URL));
   if (hit) {
     post({ type: "status", phase: "model", cached: true, loaded: 1, total: 1 });
     return await hit.arrayBuffer();
@@ -23,29 +44,32 @@ async function loadModelBytes() {
   const res = await fetch(MODEL_URL);
   if (!res.ok) throw new Error(`Model download failed (HTTP ${res.status})`);
   const total = +res.headers.get("Content-Length") || 180_000_000;
-  const reader = res.body.getReader();
-  const chunks = [];
   let loaded = 0, lastPost = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    loaded += value.length;
-    if (loaded - lastPost > 1_000_000) {
-      lastPost = loaded;
-      post({ type: "status", phase: "model", loaded, total });
-    }
-  }
-  const bytes = new Uint8Array(loaded);
-  let off = 0;
-  for (const c of chunks) { bytes.set(c, off); off += c.length; }
+  const counter = new TransformStream({
+    transform(chunk, ctrl) {
+      loaded += chunk.length;
+      if (loaded - lastPost > 1_000_000) { lastPost = loaded; post({ type: "status", phase: "model", loaded, total }); }
+      ctrl.enqueue(chunk);
+    },
+  });
+  const counted = new Response(res.body.pipeThrough(counter), { headers: { "Content-Type": "application/octet-stream" } });
 
   if (cache) {
     try {
-      await cache.put(MODEL_URL, new Response(bytes, { headers: { "Content-Type": "application/octet-stream" } }));
-    } catch { /* storage full or private mode: fine, we'll just download again next time */ }
+      await cache.put(MODEL_URL, counted);          // streams to disk
+      hit = await cache.match(MODEL_URL);
+      if (hit) return await hit.arrayBuffer();     // one copy in memory
+    } catch (e) {
+      console.warn("Could not cache the model, keeping it in memory this time:", e);
+    }
   }
-  return bytes.buffer;
+  // No cache available (private mode / full disk): fall back to downloading into memory.
+  if (counted.bodyUsed) {
+    const again = await fetch(MODEL_URL);
+    if (!again.ok) throw new Error(`Model download failed (HTTP ${again.status})`);
+    return await again.arrayBuffer();
+  }
+  return await counted.arrayBuffer();
 }
 
 async function createSession(ort, bytes) {
@@ -78,10 +102,11 @@ self.onmessage = async (e) => {
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 
     step = "model";
-    const bytes = await loadModelBytes();
+    let bytes = await loadModelBytes();
     post({ type: "status", phase: "prepare" });
     step = "session";
     const { session, backend } = await createSession(ort, bytes);
+    bytes = null; // the engine has its own copy now
 
     step = "separate";
     const started = performance.now();
@@ -96,10 +121,18 @@ self.onmessage = async (e) => {
     proc.session = session;
 
     const out = await proc.separate(left, right);
-    const transfer = [];
-    for (const s of Object.values(out)) transfer.push(s.left.buffer, s.right.buffer);
-    post({ type: "done", backend, seconds: (performance.now() - started) / 1000, stems: out }, transfer);
+    const seconds = (performance.now() - started) / 1000;
+    // Free the model before building files: it's the biggest thing in memory.
     try { await session.release(); } catch {}
+    proc.session = null;
+    post({ type: "status", phase: "saving" });
+    // Build and hand over one stem at a time, so only one WAV exists here at once.
+    for (const name of Object.keys(out)) {
+      const wav = wav16(out[name].left, out[name].right, 44100);
+      out[name] = null;
+      post({ type: "stem", name, wav }, [wav]);
+    }
+    post({ type: "done", backend, seconds });
   } catch (err) {
     console.error(err);
     post({ type: "error", step, message: String(err?.message || err) });

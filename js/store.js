@@ -18,6 +18,7 @@ async function tx(mode, fn) {
     const result = fn(t.objectStore(STORE));
     t.oncomplete = () => resolve(result && "result" in result ? result.result : undefined);
     t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error || new DOMException("Storage transaction aborted", "AbortError"));
   });
 }
 
