@@ -1,7 +1,7 @@
 // Google AdSense. Set ADSENSE_CLIENT to your publisher ID (same one Codewise uses), and optionally
 // slot IDs from AdSense → Ads → By ad unit. With no slot IDs, Auto ads still work once the script loads.
 // Ads never load on localhost, so local testing stays clean.
-export const ADSENSE_CLIENT = "";          // e.g. "ca-pub-1234567890123456"
+export const ADSENSE_CLIENT = "ca-pub-9139184252658211";        // e.g. "ca-pub-1234567890123456"
 const SLOTS = { sidebar: "", content: "" }; // e.g. { sidebar: "1234567890", content: "0987654321" }
 
 export function initAds() {
