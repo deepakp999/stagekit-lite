@@ -203,7 +203,7 @@ function sepStatus(m) {
     detail.textContent = `Part ${m.currentSegment} of ${m.totalSegments} · ${m.backend === "webgpu" ? "using your GPU" : "using your CPU"}${eta}`;
     bar.style.width = `${32 + Math.round(m.progress * 66)}%`;
   }
-  else if (m.phase === "saving") { title.textContent = "Saving stems…"; detail.textContent = ""; bar.style.width = "99%"; }
+  else if (m.phase === "saving") { title.textContent = "Saving stems…"; detail.textContent = "Writing 4 files to this browser — usually a few seconds"; bar.style.width = "99%"; }
 }
 
 async function startSeparation() {
@@ -235,7 +235,9 @@ async function startSeparation() {
         session: "Couldn't start the AI model in this browser. Try the latest Chrome or Edge.",
         separate: "Separation stopped partway. This device may not have enough memory; try a shorter song.",
       }[e.step];
-      const msg = /memory|allocat|OOM/i.test(e.message)
+      const msg = /quota|abort|storage/i.test(`${e.name} ${e.message}`)
+        ? "The stems were made but your browser has no room to save them. Delete a song or two (or free up disk space) and try again."
+        : /memory|allocat|OOM/i.test(e.message)
         ? "Not enough memory to separate this song on this device. Try a shorter song or a laptop."
         : why || "Separation failed in this browser. Try the latest Chrome or Edge.";
       toast(`${msg} (Details: ${e.message.slice(0, 160)})`);

@@ -60,7 +60,7 @@ export function separate(blob, onStatus) {
     onStatus({ phase: "saving" });
     const stems = STEM_ORDER.map((name) => ({
       name: name[0].toUpperCase() + name.slice(1),
-      blob: wavFromChannels(result.stems[name].left, result.stems[name].right, SR),
+      blob: new Blob([result.wavs[name]], { type: "audio/wav" }),
     }));
     return { stems, backend: result.backend, seconds: result.seconds };
   })();
@@ -72,22 +72,4 @@ export function separate(blob, onStatus) {
       worker?.terminate();
     },
   };
-}
-
-function wavFromChannels(left, right, sr) {
-  const n = left.length;
-  const data = new DataView(new ArrayBuffer(44 + n * 4));
-  const str = (o, s) => { for (let i = 0; i < s.length; i++) data.setUint8(o + i, s.charCodeAt(i)); };
-  str(0, "RIFF"); data.setUint32(4, 36 + n * 4, true); str(8, "WAVE");
-  str(12, "fmt "); data.setUint32(16, 16, true); data.setUint16(20, 1, true); data.setUint16(22, 2, true);
-  data.setUint32(24, sr, true); data.setUint32(28, sr * 4, true); data.setUint16(32, 4, true); data.setUint16(34, 16, true);
-  str(36, "data"); data.setUint32(40, n * 4, true);
-  let o = 44;
-  for (let i = 0; i < n; i++) {
-    let l = Math.max(-1, Math.min(1, left[i])), r = Math.max(-1, Math.min(1, right[i]));
-    data.setInt16(o, l < 0 ? l * 0x8000 : l * 0x7fff, true);
-    data.setInt16(o + 2, r < 0 ? r * 0x8000 : r * 0x7fff, true);
-    o += 4;
-  }
-  return new Blob([data], { type: "audio/wav" });
 }
