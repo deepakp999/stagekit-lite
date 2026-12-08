@@ -170,6 +170,22 @@ function renderTracks() {
 }
 const refreshRows = () => document.querySelectorAll(".track").forEach((r) => r._sync());
 
+// ---------- heavy AI jobs: one at a time, and be honest on small devices ----------
+
+const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+const LOW_MEMORY = IS_MOBILE || (navigator.deviceMemory && navigator.deviceMemory <= 4);
+
+function busyWithOtherJob(kind) {
+  if (kind !== "stems" && sepJob) return `Splitting stems for “${sepJob.title}” is still running. Start this when it finishes, to avoid running out of memory.`;
+  if (kind !== "lyrics" && lyrJob) return `Writing lyrics for “${lyrJob.title}” is still running. Start this when it finishes, to avoid running out of memory.`;
+  return null;
+}
+
+function okOnThisDevice(what, mb) {
+  if (!LOW_MEMORY) return true;
+  return confirm(`${what} needs ${mb ? `a ${mb} MB download and ` : ""}1–2 GB of free memory. ${IS_MOBILE ? "Phones" : "Devices with 4 GB of RAM or less"} often run out of memory and reload the page. A laptop or desktop with Chrome or Edge works best.\n\nTry anyway?`);
+}
+
 // ---------- stem separation ----------
 
 async function updateSepUI() {
@@ -181,7 +197,8 @@ async function updateSepUI() {
   if (single && !running) {
     const cached = await isModelCached();
     const speed = (await hasWebGPU()) ? "Usually 1–3 minutes on this browser." : "This browser has no GPU support, so it runs on the CPU and can take 10+ minutes. Chrome or Edge on a laptop is fastest.";
-    $("#sepNote").textContent = (cached ? "AI model ready. " : `First time only: downloads the AI model (~${MODEL_SIZE_MB} MB). `) + speed;
+    $("#sepNote").textContent = (cached ? "AI model ready. " : `First time only: downloads the AI model (~${MODEL_SIZE_MB} MB). `) + speed
+      + (LOW_MEMORY ? " ⚠️ Needs 1–2 GB of free memory, so it may not work on phones." : "");
   }
 }
 
@@ -208,6 +225,9 @@ function sepStatus(m) {
 
 async function startSeparation() {
   if (!current || sepJob) return;
+  const busy = busyWithOtherJob("stems");
+  if (busy) return toast(busy);
+  if (!okOnThisDevice("Splitting into stems", (await isModelCached()) ? 0 : MODEL_SIZE_MB)) return;
   const song = current;
   const job = separate(song.tracks[0].blob, sepStatus);
   sepJob = { songId: song.id, title: song.title, job };
@@ -443,6 +463,9 @@ async function refreshModelOptions() {
 }
 
 async function startLyrics() {
+  const busy = busyWithOtherJob("lyrics");
+  if (busy) return toast(busy);
+  if (!okOnThisDevice("Writing out lyrics", (await whisperCached($("#lyrModel").value)) ? 0 : WHISPER_MODELS[$("#lyrModel").value].mb.cpu)) return;
   // Ask the browser not to evict big model files (granted silently by most browsers for engaged sites).
   try { await navigator.storage?.persist?.(); } catch {}
   if (!current || lyrJob) return;

@@ -30,11 +30,12 @@ function wav16(left, right, sr) {
   return buf;
 }
 
-// Download the model once and keep it in the browser's Cache Storage.
+// Download the model once and keep it in the browser's Cache Storage (on disk).
+// The download streams straight to disk, so it never sits in memory twice; we read it back once.
 async function loadModelBytes() {
   let cache = null;
   try { cache = await caches.open(MODEL_CACHE); } catch {}
-  const hit = cache && (await cache.match(MODEL_URL));
+  let hit = cache && (await cache.match(MODEL_URL));
   if (hit) {
     post({ type: "status", phase: "model", cached: true, loaded: 1, total: 1 });
     return await hit.arrayBuffer();
@@ -43,29 +44,32 @@ async function loadModelBytes() {
   const res = await fetch(MODEL_URL);
   if (!res.ok) throw new Error(`Model download failed (HTTP ${res.status})`);
   const total = +res.headers.get("Content-Length") || 180_000_000;
-  const reader = res.body.getReader();
-  const chunks = [];
   let loaded = 0, lastPost = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    loaded += value.length;
-    if (loaded - lastPost > 1_000_000) {
-      lastPost = loaded;
-      post({ type: "status", phase: "model", loaded, total });
-    }
-  }
-  const bytes = new Uint8Array(loaded);
-  let off = 0;
-  for (const c of chunks) { bytes.set(c, off); off += c.length; }
+  const counter = new TransformStream({
+    transform(chunk, ctrl) {
+      loaded += chunk.length;
+      if (loaded - lastPost > 1_000_000) { lastPost = loaded; post({ type: "status", phase: "model", loaded, total }); }
+      ctrl.enqueue(chunk);
+    },
+  });
+  const counted = new Response(res.body.pipeThrough(counter), { headers: { "Content-Type": "application/octet-stream" } });
 
   if (cache) {
     try {
-      await cache.put(MODEL_URL, new Response(bytes, { headers: { "Content-Type": "application/octet-stream" } }));
-    } catch { /* storage full or private mode: fine, we'll just download again next time */ }
+      await cache.put(MODEL_URL, counted);          // streams to disk
+      hit = await cache.match(MODEL_URL);
+      if (hit) return await hit.arrayBuffer();     // one copy in memory
+    } catch (e) {
+      console.warn("Could not cache the model, keeping it in memory this time:", e);
+    }
   }
-  return bytes.buffer;
+  // No cache available (private mode / full disk): fall back to downloading into memory.
+  if (counted.bodyUsed) {
+    const again = await fetch(MODEL_URL);
+    if (!again.ok) throw new Error(`Model download failed (HTTP ${again.status})`);
+    return await again.arrayBuffer();
+  }
+  return await counted.arrayBuffer();
 }
 
 async function createSession(ort, bytes) {
@@ -98,10 +102,11 @@ self.onmessage = async (e) => {
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 
     step = "model";
-    const bytes = await loadModelBytes();
+    let bytes = await loadModelBytes();
     post({ type: "status", phase: "prepare" });
     step = "session";
     const { session, backend } = await createSession(ort, bytes);
+    bytes = null; // the engine has its own copy now
 
     step = "separate";
     const started = performance.now();
@@ -117,14 +122,17 @@ self.onmessage = async (e) => {
 
     const out = await proc.separate(left, right);
     const seconds = (performance.now() - started) / 1000;
-    post({ type: "status", phase: "saving" });
-    const wavs = {};
-    for (const name of Object.keys(out)) {
-      wavs[name] = wav16(out[name].left, out[name].right, 44100);
-      out[name] = null; // let the float audio go before building the next one
-    }
-    post({ type: "done", backend, seconds, wavs }, Object.values(wavs));
+    // Free the model before building files: it's the biggest thing in memory.
     try { await session.release(); } catch {}
+    proc.session = null;
+    post({ type: "status", phase: "saving" });
+    // Build and hand over one stem at a time, so only one WAV exists here at once.
+    for (const name of Object.keys(out)) {
+      const wav = wav16(out[name].left, out[name].right, 44100);
+      out[name] = null;
+      post({ type: "stem", name, wav }, [wav]);
+    }
+    post({ type: "done", backend, seconds });
   } catch (err) {
     console.error(err);
     post({ type: "error", step, message: String(err?.message || err) });
