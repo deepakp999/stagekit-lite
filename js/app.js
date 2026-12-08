@@ -219,7 +219,7 @@ async function startSeparation() {
       console.error(e);
       const why = {
         engine: "Couldn't load the AI engine (onnxruntime from cdn.jsdelivr.net). An ad blocker or network filter may be blocking it.",
-        model: "Couldn't download the AI model from huggingface.co. Check your connection or ad blocker and try again.",
+        model: "Couldn't download the AI model. Check your connection and try again.",
         session: "Couldn't start the AI model in this browser. Try the latest Chrome or Edge.",
         separate: "Separation stopped partway. This device may not have enough memory; try a shorter song.",
       }[e.step];
