@@ -1,7 +1,7 @@
 # 🎚️ StageKit Lite
 
 **A free practice tool for musicians and singers that runs entirely in your browser.**
-Change a song's key to suit your voice, slow it down to learn a part, loop a tricky section, mute or solo stems, and download your own version. No sign-up, no uploads: your audio never leaves your device.
+Split any song into vocals, drums, bass and other with an AI model that runs on your device, change the key to suit your voice, slow it down to learn a part, loop a tricky section, and download your own version. No sign-up, no uploads: your audio never leaves your device.
 
 **Live site:** https://stagekit.lumivoxx.com
 
@@ -29,6 +29,7 @@ Change a song's key to suit your voice, slow it down to learn a part, loop a tri
 
 | Feature | What it does |
 |---|---|
+| **Split into stems** | One click separates a full song into **Vocals, Drums, Bass and Other** with Meta's HTDemucs v4 model, running in your browser on the GPU (WebGPU) or CPU. The ~180 MB model downloads once and is cached. You can go back to the full mix at any time. |
 | **Add songs** | Drop one full song, or several stems at once (vocals, drums, bass, …) and they become one multitrack song. Accepts MP3, WAV, FLAC, M4A/AAC, OGG and Opus. |
 | **Key change** | Shift every track ±6 semitones without changing the speed. |
 | **Speed** | 50–150% (presets 50 / 75 / 90 / 100 / 110%) without changing the key. |
@@ -42,8 +43,9 @@ Change a song's key to suit your voice, slow it down to learn a part, loop a tri
 
 1. **Add a song.** Drag a file onto the page or click **Add song**. Have stems? Select or drop them all together.
 2. **Make it fit you.** Use **Lower / Higher** to change the key (singers: go down if the high notes strain), or tap a speed preset to slow it down.
-3. **Practise.** Press **A** at the start of a tricky part and **B** at the end to loop it. Mute a stem and play or sing along.
-4. **Download.** Click **Download my version** to save your mix as a WAV.
+3. **Split into stems (optional).** On a full song, click **Separate stems**. The first time, the AI model (~180 MB) downloads; after that it's instant to start. With a GPU a song takes about 1–3 minutes; CPU-only can take 10+ minutes. You can keep listening while it works.
+4. **Practise.** Press **A** at the start of a tricky part and **B** at the end to loop it. Mute a stem and play or sing along.
+5. **Download.** Click **Download my version** to save your mix as a WAV.
 
 Changing key or speed takes a few seconds per song while the audio is processed; a progress indicator shows at the top.
 
@@ -68,12 +70,15 @@ Changing key or speed takes a few seconds per song while the audio is processed;
 
 Latest **Chrome, Edge, Firefox and Safari** on desktop and mobile. Requires Web Audio, Web Workers (module workers) and IndexedDB. Very long songs or many stems use a lot of memory; phones may struggle with songs over ~10 minutes.
 
+**Stem separation** is fastest in **Chrome or Edge on a laptop/desktop with WebGPU**. Without WebGPU it runs single-threaded on the CPU (roughly 3–4× the song's length or more). It needs about 1–2 GB of free memory for a typical song, so it may fail on phones.
+
 ## How it works
 
 StageKit Lite is a static site with **no build step, no framework and no backend**.
 
 - **Playback & mixing:** the Web Audio API. Each track is decoded to an `AudioBuffer`, played through its own gain node, and all tracks start on the same clock so they stay in sync.
 - **Key & speed:** [SoundTouchJS](https://github.com/cutterbl/SoundTouchJS) renders each track in its own **Web Worker**, so the page stays responsive. Input is padded so the end of the song isn't clipped, and output is trimmed to the exact expected length.
+- **Stem separation:** [HTDemucs v4](https://github.com/facebookresearch/demucs) exported to ONNX ([demucs-web](https://github.com/timcsy/demucs-web)) runs in a Web Worker with [ONNX Runtime Web](https://onnxruntime.ai/), on **WebGPU** when available and WebAssembly otherwise. The song is resampled to 44.1 kHz, processed in overlapping ~7.8 s segments and cross-faded back together. The model is fetched from Hugging Face and kept in Cache Storage; ONNX Runtime loads from jsDelivr. Neither is hosted by this site.
 - **Loop:** the playhead is checked every animation frame and jumps back to the loop start at the loop end.
 - **Export:** an `OfflineAudioContext` renders the current mix, which is encoded to 16-bit WAV in the browser.
 - **Storage:** songs (original file blobs) and per-song settings live in IndexedDB.
@@ -88,8 +93,12 @@ js/app.js               UI: library, player, mixer, loop, shortcuts
 js/engine.js            Audio engine: multitrack playback, key/tempo, WAV export
 js/stretch-worker.js    Web Worker: SoundTouch pitch/tempo rendering
 js/store.js             IndexedDB song library
+js/separate.js          Stem separation: decode at 44.1 kHz, run worker, build WAV stems
+js/separate-worker.js   Web Worker: model download/cache, ONNX Runtime (WebGPU/WASM), HTDemucs
+js/config.js            Model and ONNX Runtime URLs
 js/ads.js               Google AdSense loader (publisher ID + optional slot IDs)
 vendor/soundtouch.js    SoundTouchJS 0.3.0 (LGPL-2.1, unmodified)
+vendor/demucs/          demucs-web 1.0.2 processor + FFT (MIT, unmodified)
 ```
 
 ## Run locally
@@ -128,7 +137,7 @@ The domain's `ads.txt` is served at `lumivoxx.com/ads.txt` and covers all `lumiv
 
 - [x] Practice player: key, speed, mixer, local library, WAV export
 - [x] A–B loop, speed presets, help dialog, mobile layout
-- [ ] **Stem separation in the browser** (Demucs via ONNX Runtime Web): split a full song into vocals, drums, bass and other
+- [x] **Stem separation in the browser** (HTDemucs via ONNX Runtime Web, WebGPU/WASM)
 - [ ] **Chord detection** (Essentia.js)
 - [ ] **Lyrics transcription** (Whisper via Transformers.js)
 - [ ] Waveform view and MP3 export
@@ -142,3 +151,4 @@ Issues and pull requests are welcome. Keep it dependency-light and fully client-
 
 App code: [MIT](LICENSE).
 `vendor/soundtouch.js` is [SoundTouchJS](https://github.com/cutterbl/SoundTouchJS), licensed under LGPL-2.1. See [`vendor/soundtouch-LICENSE.txt`](vendor/soundtouch-LICENSE.txt).
+`vendor/demucs/` is from [demucs-web](https://github.com/timcsy/demucs-web) (MIT). The HTDemucs model weights are by Meta ([facebookresearch/demucs](https://github.com/facebookresearch/demucs), MIT).

@@ -1,6 +1,8 @@
 import { Engine } from "./engine.js";
 import { saveSong, getSong, deleteSong, listSongs, storageEstimate } from "./store.js";
 import { initAds } from "./ads.js";
+import { separate, isModelCached, hasWebGPU } from "./separate.js";
+import { MODEL_SIZE_MB } from "./config.js";
 
 const $ = (s) => document.querySelector(s);
 const engine = new Engine();
@@ -8,6 +10,7 @@ let current = null;          // song record from the library
 let saveTimer = null;
 let keyTimer = null;
 let loop = { a: null, b: null };
+let sepJob = null;          // { songId, title, job } while a separation runs
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -76,7 +79,7 @@ async function openSong(id) {
     $("#title").textContent = current.title;
     $("#key").value = st.semitones || 0;
     $("#tempo").value = Math.round((st.tempo || 1) * 100);
-    $("#singleHint").hidden = engine.tracks.length > 1;
+    updateSepUI();
     renderTracks();
     renderLibrary();
     if (st.semitones || (st.tempo && st.tempo !== 1)) await applyKeyTempo();
@@ -155,6 +158,95 @@ function renderTracks() {
   refreshRows();
 }
 const refreshRows = () => document.querySelectorAll(".track").forEach((r) => r._sync());
+
+// ---------- stem separation ----------
+
+async function updateSepUI() {
+  const running = !!sepJob;
+  const single = current && current.tracks.length === 1;
+  $("#sepProgress").hidden = !running;
+  $("#sepPanel").hidden = running || !single;
+  $("#unsplit").hidden = running || !current?.original;
+  if (single && !running) {
+    const cached = await isModelCached();
+    const speed = (await hasWebGPU()) ? "Usually 1–3 minutes on this browser." : "This browser has no GPU support, so it runs on the CPU and can take 10+ minutes. Chrome or Edge on a laptop is fastest.";
+    $("#sepNote").textContent = (cached ? "AI model ready. " : `First time only: downloads the AI model (~${MODEL_SIZE_MB} MB). `) + speed;
+  }
+}
+
+function sepStatus(m) {
+  const title = $("#sepTitle"), detail = $("#sepDetail"), bar = $("#sepBar");
+  const name = sepJob?.title ? `“${sepJob.title}”` : "song";
+  if (m.phase === "decode") { title.textContent = `Preparing ${name}…`; detail.textContent = "Reading the audio"; bar.style.width = "2%"; }
+  else if (m.phase === "init") { title.textContent = "Loading the AI engine…"; detail.textContent = ""; }
+  else if (m.phase === "model") {
+    const pct = m.total ? m.loaded / m.total : 0;
+    title.textContent = m.cached ? "Loading the AI model…" : "Downloading the AI model (first time only)…";
+    detail.textContent = m.cached ? "From this browser's cache" : `${(m.loaded / 1e6).toFixed(0)} of ${(m.total / 1e6).toFixed(0)} MB`;
+    bar.style.width = `${Math.round(pct * 30)}%`;
+  }
+  else if (m.phase === "prepare") { title.textContent = "Starting the AI model…"; detail.textContent = "This can take a few seconds"; bar.style.width = "32%"; }
+  else if (m.phase === "separate") {
+    title.textContent = `Separating ${name}… ${Math.round(m.progress * 100)}%`;
+    const eta = m.eta != null && m.currentSegment > 1 ? ` · about ${m.eta > 90 ? Math.round(m.eta / 60) + " min" : Math.max(5, Math.round(m.eta / 5) * 5) + " s"} left` : "";
+    detail.textContent = `Part ${m.currentSegment} of ${m.totalSegments} · ${m.backend === "webgpu" ? "using your GPU" : "using your CPU"}${eta}`;
+    bar.style.width = `${32 + Math.round(m.progress * 66)}%`;
+  }
+  else if (m.phase === "saving") { title.textContent = "Saving stems…"; detail.textContent = ""; bar.style.width = "99%"; }
+}
+
+async function startSeparation() {
+  if (!current || sepJob) return;
+  const song = current;
+  const job = separate(song.tracks[0].blob, sepStatus);
+  sepJob = { songId: song.id, title: song.title, job };
+  updateSepUI();
+  try {
+    const { stems, backend, seconds } = await job.promise;
+    const fresh = await getSong(song.id);
+    if (!fresh) return; // deleted meanwhile
+    fresh.original = fresh.tracks[0];
+    fresh.tracks = stems;
+    fresh.settings = { ...(fresh.settings || {}), mix: {} };
+    await saveSong(fresh);
+    sepJob = null;
+    toast(`Done in ${Math.round(seconds)} s${backend === "webgpu" ? " (GPU)" : ""}. Mute or solo any stem below.`);
+    if (current?.id === song.id) await openSong(song.id); else renderLibrary();
+  } catch (e) {
+    const wasCancelled = e.message === "cancelled" || !sepJob;
+    sepJob = null;
+    if (!wasCancelled) {
+      console.error(e);
+      toast(/memory|allocat|OOM/i.test(e.message)
+        ? "Not enough memory to separate this song on this device. Try a shorter song or a laptop."
+        : /download|fetch|network/i.test(e.message)
+          ? "Couldn't download the AI model. Check your connection and try again."
+          : "Separation failed in this browser. Try the latest Chrome or Edge.");
+    }
+  } finally {
+    updateSepUI();
+  }
+}
+
+function cancelSeparation() {
+  if (!sepJob) return;
+  const j = sepJob;
+  sepJob = null;
+  j.job.cancel();
+  updateSepUI();
+  toast("Separation cancelled.");
+}
+
+async function restoreFullMix() {
+  if (!current?.original || !confirm("Go back to the full mix? The separated stems will be removed.")) return;
+  current.tracks = [current.original];
+  delete current.original;
+  current.settings = { ...(current.settings || {}), mix: {} };
+  await saveSong(current);
+  await openSong(current.id);
+}
+
+window.addEventListener("beforeunload", (e) => { if (sepJob) { e.preventDefault(); e.returnValue = ""; } });
 
 // ---------- loop ----------
 
@@ -287,6 +379,9 @@ $("#setB").onclick = () => setLoopPoint("b");
 $("#clearLoop").onclick = clearLoop;
 $("#rename").onclick = renameSong;
 $("#title").onclick = renameSong;
+$("#sepBtn").onclick = startSeparation;
+$("#sepCancel").onclick = cancelSeparation;
+$("#unsplitBtn").onclick = restoreFullMix;
 $("#helpBtn").onclick = () => $("#help").showModal();
 engine.onEnded = updateLabels;
 
