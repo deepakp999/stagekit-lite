@@ -1,31 +1,34 @@
 import { Engine } from "./engine.js";
 import { saveSong, getSong, deleteSong, listSongs, storageEstimate } from "./store.js";
+import { initAds } from "./ads.js";
 
 const $ = (s) => document.querySelector(s);
 const engine = new Engine();
 let current = null;          // song record from the library
 let saveTimer = null;
 let keyTimer = null;
+let loop = { a: null, b: null };
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const cleanName = (f) => f.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+const cleanName = (f) => f.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim();
+const AUDIO_RE = /\.(mp3|wav|flac|m4a|aac|ogg|opus|webm)$/i;
 
 // ---------- library ----------
 
 async function renderLibrary() {
   const songs = await listSongs();
   const ul = $("#library");
-  ul.innerHTML = songs.length ? "" : `<li class="muted">No songs yet</li>`;
+  ul.innerHTML = songs.length ? "" : `<li class="muted small none">Songs you add appear here.</li>`;
   for (const s of songs) {
     const li = document.createElement("li");
     li.className = current?.id === s.id ? "active" : "";
-    li.innerHTML = `<button class="song"><span></span><small>${s.trackCount} track${s.trackCount > 1 ? "s" : ""}</small></button>
+    li.innerHTML = `<button class="song"><span></span><small>${s.trackCount > 1 ? s.trackCount + " stems" : "Full mix"}</small></button>
                     <button class="del" title="Delete from this browser" aria-label="Delete">✕</button>`;
     li.querySelector("span").textContent = s.title;
     li.querySelector(".song").onclick = () => openSong(s.id);
     li.querySelector(".del").onclick = async () => {
-      if (!confirm(`Delete “${s.title}” from this browser?`)) return;
+      if (!confirm(`Delete “${s.title}” from this browser? This can't be undone.`)) return;
       await deleteSong(s.id);
       if (current?.id === s.id) closeSong();
       renderLibrary();
@@ -33,25 +36,31 @@ async function renderLibrary() {
     ul.appendChild(li);
   }
   const est = await storageEstimate();
-  $("#storage").textContent = est ? `${(est.usage / 1e6).toFixed(0)} MB used on this device` : "";
+  $("#storage").textContent = est && songs.length ? `${(est.usage / 1e6).toFixed(0)} MB stored in this browser` : "";
 }
 
 async function addFiles(files) {
-  files = [...files].filter((f) => f.type.startsWith("audio/") || /\.(mp3|wav|flac|m4a|aac|ogg|opus)$/i.test(f.name));
-  if (!files.length) return toast("Please choose audio files (MP3, WAV, FLAC, M4A, OGG).");
-  const title = files.length === 1 ? cleanName(files[0].name) : prompt("Song name", cleanName(files[0].name)) || "Untitled";
+  files = [...files].filter((f) => f.type.startsWith("audio/") || AUDIO_RE.test(f.name));
+  if (!files.length) return toast("That doesn't look like an audio file. Try MP3, WAV, FLAC, M4A or OGG.");
+  let title = cleanName(files[0].name);
+  if (files.length > 1) title = prompt(`Adding ${files.length} stems as one song. What's it called?`, title) || "Untitled";
   const song = {
     id: uid(), title, created: Date.now(),
     tracks: files.map((f) => ({ name: files.length === 1 ? "Full mix" : cleanName(f.name), blob: f })),
     settings: { semitones: 0, tempo: 1, mix: {} },
   };
-  await saveSong(song);
+  try {
+    await saveSong(song);
+  } catch (e) {
+    console.error(e);
+    return toast("Your browser's storage is full. Delete a song and try again.");
+  }
   await renderLibrary();
   openSong(song.id);
 }
 
 async function openSong(id) {
-  setBusy("Loading…");
+  setBusy("Opening song…");
   try {
     current = await getSong(id);
     await engine.load(current.tracks);
@@ -61,17 +70,19 @@ async function openSong(id) {
       if (m) Object.assign(t, { vol: m.vol, mute: m.mute, solo: m.solo });
     });
     engine._applyGains();
+    clearLoop();
     $("#empty").hidden = true;
     $("#player").hidden = false;
     $("#title").textContent = current.title;
     $("#key").value = st.semitones || 0;
     $("#tempo").value = Math.round((st.tempo || 1) * 100);
+    $("#singleHint").hidden = engine.tracks.length > 1;
     renderTracks();
     renderLibrary();
     if (st.semitones || (st.tempo && st.tempo !== 1)) await applyKeyTempo();
   } catch (e) {
     console.error(e);
-    toast("Couldn't open this song — the file may be in a format your browser can't decode.");
+    toast("Couldn't open this song. Your browser may not support this file format — try MP3 or WAV.");
   } finally {
     setBusy(null);
     updateLabels();
@@ -83,6 +94,15 @@ function closeSong() {
   current = null;
   $("#player").hidden = true;
   $("#empty").hidden = false;
+}
+
+function renameSong() {
+  if (!current) return;
+  const t = prompt("Rename song", current.title)?.trim();
+  if (!t) return;
+  current.title = t;
+  $("#title").textContent = t;
+  saveSong(current).then(renderLibrary);
 }
 
 function persistSettings() {
@@ -100,6 +120,9 @@ function persistSettings() {
 
 // ---------- mixer ----------
 
+const ICONS = { vocals: "🎤", vocal: "🎤", voice: "🎤", drums: "🥁", drum: "🥁", bass: "🎸", guitar: "🎸", piano: "🎹", keys: "🎹", other: "🎼", instrumental: "🎼", "full mix": "🎧" };
+const iconFor = (name) => ICONS[Object.keys(ICONS).find((k) => name.toLowerCase().includes(k))] || "🎼";
+
 function renderTracks() {
   const box = $("#tracks");
   box.innerHTML = "";
@@ -107,37 +130,81 @@ function renderTracks() {
     const row = document.createElement("div");
     row.className = "track";
     row.innerHTML = `
-      <span class="tname"></span>
+      <span class="tname"><span class="ticon" aria-hidden="true"></span><span class="tlabel"></span></span>
       <input type="range" min="0" max="1.5" step="0.01" aria-label="Volume">
-      <button class="m" title="Mute">M</button>
-      <button class="s" title="Solo">S</button>`;
-    row.querySelector(".tname").textContent = t.name;
+      <button class="m" title="Mute this track" aria-pressed="false">M</button>
+      <button class="s" title="Play only soloed tracks" aria-pressed="false">S</button>`;
+    row.querySelector(".ticon").textContent = iconFor(t.name);
+    row.querySelector(".tlabel").textContent = t.name;
     const vol = row.querySelector("input");
     vol.value = t.vol;
+    vol.setAttribute("aria-label", `${t.name} volume`);
     vol.oninput = () => { engine.setVolume(i, +vol.value); persistSettings(); };
     const m = row.querySelector(".m"), s = row.querySelector(".s");
-    const sync = () => { m.classList.toggle("on", t.mute); s.classList.toggle("on", t.solo); };
-    m.onclick = () => { engine.toggleMute(i); sync(); persistSettings(); };
-    s.onclick = () => { engine.toggleSolo(i); sync(); persistSettings(); };
-    sync();
+    const sync = () => {
+      m.classList.toggle("on", t.mute); m.setAttribute("aria-pressed", t.mute);
+      s.classList.toggle("on", t.solo); s.setAttribute("aria-pressed", t.solo);
+      const anySolo = engine.tracks.some((x) => x.solo);
+      row.classList.toggle("silent", anySolo ? !t.solo : t.mute);
+    };
+    m.onclick = () => { engine.toggleMute(i); refreshRows(); persistSettings(); };
+    s.onclick = () => { engine.toggleSolo(i); refreshRows(); persistSettings(); };
+    row._sync = sync;
     box.appendChild(row);
   });
+  refreshRows();
 }
+const refreshRows = () => document.querySelectorAll(".track").forEach((r) => r._sync());
+
+// ---------- loop ----------
+
+function setLoopPoint(which) {
+  if (!current) return;
+  const p = engine.position;
+  loop[which] = p;
+  if (loop.a !== null && loop.b !== null && loop.b <= loop.a) {
+    if (which === "a") loop.b = null; else loop.a = null;
+  }
+  updateLabels();
+}
+
+function clearLoop() { loop = { a: null, b: null }; updateLabels(); }
+const loopActive = () => loop.a !== null && loop.b !== null;
 
 // ---------- transport ----------
 
 function updateLabels() {
   const semis = +$("#key").value;
-  $("#keyLabel").textContent = semis === 0 ? "Original key" : `${semis > 0 ? "+" : ""}${semis} semitone${Math.abs(semis) > 1 ? "s" : ""}`;
-  $("#tempoLabel").textContent = `${$("#tempo").value}%`;
+  $("#keyLabel").textContent = semis === 0 ? "Original" : `${semis > 0 ? "+" : "−"}${Math.abs(semis)} semitone${Math.abs(semis) > 1 ? "s" : ""}`;
+  const tempo = +$("#tempo").value;
+  $("#tempoLabel").textContent = `${tempo}%`;
+  document.querySelectorAll("#speedChips .chip").forEach((c) => c.classList.toggle("on", +c.dataset.v === tempo));
   $("#play").textContent = engine.playing ? "❚❚" : "▶";
   $("#play").setAttribute("aria-label", engine.playing ? "Pause" : "Play");
+
+  const d = engine.duration || 1;
+  $("#loopLabel").textContent = loopActive() ? `${fmt(loop.a)} → ${fmt(loop.b)}`
+    : loop.a !== null ? `From ${fmt(loop.a)} — set end` : loop.b !== null ? "Set start" : "Off";
+  $("#setA").classList.toggle("on", loop.a !== null);
+  $("#setB").classList.toggle("on", loop.b !== null);
+  const band = $("#loopBand");
+  band.hidden = !loopActive();
+  if (loopActive()) {
+    band.style.left = `${(loop.a / d) * 100}%`;
+    band.style.width = `${((loop.b - loop.a) / d) * 100}%`;
+  }
 }
 
 function tick() {
-  const d = engine.duration || 0, p = engine.position;
-  $("#time").textContent = `${fmt(p)} / ${fmt(d)}`;
-  if (!$("#seek").matches(":active")) $("#seek").value = d ? (p / d) * 1000 : 0;
+  const d = engine.duration || 0;
+  let p = engine.position;
+  if (engine.playing && loopActive() && p >= loop.b) { engine.seek(loop.a); p = loop.a; }
+  $("#pos").textContent = fmt(p);
+  $("#dur").textContent = fmt(d);
+  const frac = d ? p / d : 0;
+  if (!$("#seek").matches(":active")) $("#seek").value = frac * 1000;
+  $("#fill").style.width = `${frac * 100}%`;
+  if (!engine.playing && $("#play").textContent !== "▶") updateLabels();
   requestAnimationFrame(tick);
 }
 
@@ -145,14 +212,22 @@ async function applyKeyTempo() {
   const semis = +$("#key").value;
   const tempo = +$("#tempo").value / 100;
   if (semis === engine.semitones && tempo === engine.tempo) return;
-  setBusy("Changing key/tempo… 0%");
+  const oldTempo = engine.tempo;
+  setBusy("Adjusting key & speed… 0%");
   try {
-    const applied = await engine.setKeyTempo(semis, tempo, (p) => setBusy(`Changing key/tempo… ${Math.round(p * 100)}%`));
-    if (applied) { persistSettings(); setBusy(null); }
+    const applied = await engine.setKeyTempo(semis, tempo, (p) => setBusy(`Adjusting key & speed… ${Math.round(p * 100)}%`));
+    if (applied) {
+      // Keep the loop on the same musical section at the new speed.
+      const k = oldTempo / tempo;
+      if (loop.a !== null) loop.a *= k;
+      if (loop.b !== null) loop.b *= k;
+      persistSettings();
+      setBusy(null);
+    }
   } catch (e) {
     console.error(e);
     setBusy(null);
-    toast("Key/tempo change failed in this browser.");
+    toast("Couldn't change key/speed in this browser. Try the latest Chrome, Edge or Firefox.");
   }
   updateLabels();
 }
@@ -160,14 +235,14 @@ async function applyKeyTempo() {
 function scheduleKeyTempo() {
   updateLabels();
   clearTimeout(keyTimer);
-  keyTimer = setTimeout(applyKeyTempo, 500);
+  keyTimer = setTimeout(applyKeyTempo, 450);
 }
 
 // ---------- ui helpers ----------
 
 function setBusy(msg) {
   $("#busy").hidden = !msg;
-  if (msg) $("#busy").textContent = msg;
+  if (msg) $("#busyText").textContent = msg;
 }
 
 function toast(msg) {
@@ -175,7 +250,7 @@ function toast(msg) {
   t.textContent = msg;
   t.hidden = false;
   clearTimeout(t._h);
-  t._h = setTimeout(() => (t.hidden = true), 4000);
+  t._h = setTimeout(() => (t.hidden = true), 5000);
 }
 
 function download(blob, name) {
@@ -188,11 +263,14 @@ function download(blob, name) {
 
 // ---------- wiring ----------
 
-$("#file").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
-const drop = document.body;
-drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("dragging"); });
-drop.addEventListener("dragleave", (e) => { if (e.target === drop) drop.classList.remove("dragging"); });
-drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("dragging"); addFiles(e.dataTransfer.files); });
+for (const id of ["#file", "#file2"]) $(id).onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
+$("#dropzone").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#file2").click(); } });
+
+let dragDepth = 0;
+document.addEventListener("dragenter", (e) => { e.preventDefault(); dragDepth++; document.body.classList.add("dragging"); });
+document.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("dragging"); } });
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", (e) => { e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging"); addFiles(e.dataTransfer.files); });
 
 $("#play").onclick = () => { engine.playing ? engine.pause() : engine.play(); updateLabels(); };
 $("#back").onclick = () => engine.seek(engine.position - 5);
@@ -202,25 +280,42 @@ $("#key").oninput = scheduleKeyTempo;
 $("#tempo").oninput = scheduleKeyTempo;
 $("#keyDown").onclick = () => { $("#key").stepDown(); scheduleKeyTempo(); };
 $("#keyUp").onclick = () => { $("#key").stepUp(); scheduleKeyTempo(); };
+document.querySelectorAll("#speedChips .chip").forEach((c) => (c.onclick = () => { $("#tempo").value = c.dataset.v; scheduleKeyTempo(); }));
 $("#reset").onclick = () => { $("#key").value = 0; $("#tempo").value = 100; scheduleKeyTempo(); };
+$("#setA").onclick = () => setLoopPoint("a");
+$("#setB").onclick = () => setLoopPoint("b");
+$("#clearLoop").onclick = clearLoop;
+$("#rename").onclick = renameSong;
+$("#title").onclick = renameSong;
+$("#helpBtn").onclick = () => $("#help").showModal();
 engine.onEnded = updateLabels;
 
 $("#export").onclick = async () => {
-  setBusy("Rendering mix…");
+  setBusy("Preparing your download…");
   try {
     const blob = await engine.exportMix();
-    const tag = [engine.semitones ? `${engine.semitones > 0 ? "+" : ""}${engine.semitones}st` : "", engine.tempo !== 1 ? `${Math.round(engine.tempo * 100)}pct` : ""].filter(Boolean).join(" ");
+    const tag = [engine.semitones ? `${engine.semitones > 0 ? "+" : ""}${engine.semitones} key` : "", engine.tempo !== 1 ? `${Math.round(engine.tempo * 100)}% speed` : ""].filter(Boolean).join(", ");
     download(blob, `${current.title}${tag ? " (" + tag + ")" : ""}.wav`);
+  } catch (e) {
+    console.error(e);
+    toast("Download failed — the song may be too long for this device's memory.");
   } finally { setBusy(null); }
 };
 
 document.addEventListener("keydown", (e) => {
-  if (e.target.closest("input, textarea") || $("#player").hidden) return;
+  if (e.target.closest("input, textarea, dialog") || $("#player").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
   if (e.code === "Space") { e.preventDefault(); $("#play").click(); }
-  if (e.code === "ArrowLeft") $("#back").click();
-  if (e.code === "ArrowRight") $("#fwd").click();
+  else if (e.key === "ArrowLeft") $("#back").click();
+  else if (e.key === "ArrowRight") $("#fwd").click();
+  else if (e.key === "ArrowUp") { e.preventDefault(); $("#keyUp").click(); }
+  else if (e.key === "ArrowDown") { e.preventDefault(); $("#keyDown").click(); }
+  else if (k === "a") setLoopPoint("a");
+  else if (k === "b") setLoopPoint("b");
+  else if (e.key === "Escape") clearLoop();
 });
 
 renderLibrary();
 updateLabels();
 tick();
+initAds();
