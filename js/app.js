@@ -3,6 +3,7 @@ import { saveSong, getSong, deleteSong, listSongs, storageEstimate } from "./sto
 import { initAds } from "./ads.js";
 import { separate, isModelCached, hasWebGPU } from "./separate.js";
 import { MODEL_SIZE_MB } from "./config.js";
+import { SR as CHORD_SR, chordName, keyName, keyUsesFlats } from "./chords.js";
 
 const $ = (s) => document.querySelector(s);
 const engine = new Engine();
@@ -10,6 +11,10 @@ let current = null;          // song record from the library
 let saveTimer = null;
 let keyTimer = null;
 let loop = { a: null, b: null };
+let chordJob = null;        // songId being analysed
+let chordIdx = -1;          // current chord index (for highlighting)
+let showChords = false;
+try { showChords = localStorage.getItem("skl-chords") === "1"; } catch {}
 let sepJob = null;          // { songId, title, job } while a separation runs
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -81,6 +86,7 @@ async function openSong(id) {
     $("#tempo").value = Math.round((st.tempo || 1) * 100);
     updateSepUI();
     renderTracks();
+    renderChords();
     renderLibrary();
     if (st.semitones || (st.tempo && st.tempo !== 1)) await applyKeyTempo();
   } catch (e) {
@@ -207,6 +213,7 @@ async function startSeparation() {
     if (!fresh) return; // deleted meanwhile
     fresh.original = fresh.tracks[0];
     fresh.tracks = stems;
+    delete fresh.analysis; // re-detect chords from the cleaner stems
     fresh.settings = { ...(fresh.settings || {}), mix: {} };
     await saveSong(fresh);
     sepJob = null;
@@ -245,6 +252,7 @@ function cancelSeparation() {
 async function restoreFullMix() {
   if (!current?.original || !confirm("Go back to the full mix? The separated stems will be removed.")) return;
   current.tracks = [current.original];
+  delete current.analysis;
   delete current.original;
   current.settings = { ...(current.settings || {}), mix: {} };
   await saveSong(current);
@@ -252,6 +260,113 @@ async function restoreFullMix() {
 }
 
 window.addEventListener("beforeunload", (e) => { if (sepJob) { e.preventDefault(); e.returnValue = ""; } });
+
+// ---------- chords ----------
+
+// Mix the tracks that carry harmony (skip vocals and drums when we have stems) to mono at 11025 Hz.
+async function harmonySignal() {
+  const tracks = engine.tracks.length > 1
+    ? engine.tracks.filter((t) => !/vocal|voice|drum/i.test(t.name))
+    : engine.tracks;
+  const use = tracks.length ? tracks : engine.tracks;
+  const dur = Math.max(...use.map((t) => t.original.duration));
+  const off = new OfflineAudioContext(1, Math.ceil(dur * CHORD_SR), CHORD_SR);
+  for (const t of use) {
+    const src = off.createBufferSource();
+    src.buffer = t.original;
+    src.connect(off.destination);
+    src.start(0);
+  }
+  const rendered = await off.startRendering();
+  return { signal: rendered.getChannelData(0).slice(), source: engine.tracks.length > 1 ? "stems" : "mix" };
+}
+
+async function detectChords() {
+  if (!current || chordJob === current.id) return;
+  const song = current;
+  chordJob = song.id;
+  $("#chordStatus").textContent = "Finding the chords… (a few seconds)";
+  try {
+    const { signal, source } = await harmonySignal();
+    const result = await new Promise((resolve, reject) => {
+      const w = new Worker(new URL("./chords-worker.js", import.meta.url), { type: "module" });
+      w.onmessage = (e) => {
+        if (e.data.done) { w.terminate(); resolve(e.data.result); }
+        else if (e.data.error) { w.terminate(); reject(new Error(e.data.error)); }
+      };
+      w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+      w.postMessage({ signal }, [signal.buffer]);
+    });
+    const fresh = await getSong(song.id);
+    if (!fresh) return;
+    fresh.analysis = { ...result, source, version: 1 };
+    await saveSong(fresh);
+    if (current?.id === song.id) { current.analysis = fresh.analysis; renderChords(); }
+  } catch (e) {
+    console.error(e);
+    $("#chordStatus").textContent = "Couldn't detect chords for this song.";
+  } finally {
+    chordJob = null;
+  }
+}
+
+function renderChords() {
+  $("#chordsToggle").checked = showChords;
+  const panel = $("#chordPanel");
+  panel.hidden = !showChords || !current;
+  chordIdx = -1;
+  if (panel.hidden) return;
+  const a = current.analysis;
+  const strip = $("#chordStrip");
+  strip.innerHTML = "";
+  if (!a) {
+    $("#chordNow").textContent = "–"; $("#chordNext").textContent = "–"; $("#chordIn").textContent = ""; $("#songKey").textContent = "–";
+    detectChords();
+    return;
+  }
+  const shift = engine.semitones;
+  const flats = keyUsesFlats(a.key, shift);
+  $("#songKey").textContent = a.key ? keyName(a.key, shift) + (shift ? ` (orig. ${keyName(a.key)})` : "") : "–";
+  a.chords.forEach((c, i) => {
+    const b = document.createElement("button");
+    b.textContent = chordName(c, shift, flats);
+    if (c.root < 0) b.classList.add("nc");
+    b.title = `Jump to ${fmt(c.start)}`;
+    b.onclick = () => engine.seek(c.start / engine.tempo + 0.01);
+    strip.appendChild(b);
+  });
+  $("#chordStatus").textContent = a.source === "mix" && engine.tracks.length === 1
+    ? "Tip: chords are more accurate after “Separate stems”, which removes vocals and drums from the analysis."
+    : "";
+  updateChordNow(true);
+}
+
+function updateChordNow(force = false) {
+  const a = current?.analysis;
+  if (!showChords || !a || $("#chordPanel").hidden) return;
+  const t = engine.position * engine.tempo; // chord times are in the original song's time
+  const ch = a.chords;
+  let i = chordIdx >= 0 && chordIdx < ch.length && ch[chordIdx].start <= t ? chordIdx : 0;
+  while (i < ch.length - 1 && ch[i].end <= t) i++;
+  while (i > 0 && ch[i].start > t) i--;
+  const shift = engine.semitones, flats = keyUsesFlats(a.key, shift);
+  let n = i + 1;
+  while (n < ch.length && ch[n].root < 0) n++;
+  if (i !== chordIdx || force) {
+    chordIdx = i;
+    $("#chordNow").textContent = chordName(ch[i], shift, flats);
+    $("#chordNext").textContent = n < ch.length ? chordName(ch[n], shift, flats) : "–";
+    const strip = $("#chordStrip");
+    strip.querySelector(".now")?.classList.remove("now");
+    const btn = strip.children[i];
+    if (btn) {
+      btn.classList.add("now");
+      strip.scrollLeft = btn.offsetLeft - strip.clientWidth / 2 + btn.clientWidth / 2 - strip.offsetLeft;
+    }
+  }
+  const secs = n < ch.length ? (ch[n].start - t) / engine.tempo : null;
+  $("#chordIn").textContent = secs != null && secs < 10 ? `in ${secs.toFixed(1)} s` : "";
+}
 
 // ---------- loop ----------
 
@@ -301,6 +416,7 @@ function tick() {
   const frac = d ? p / d : 0;
   if (!$("#seek").matches(":active")) $("#seek").value = frac * 1000;
   $("#fill").style.width = `${frac * 100}%`;
+  updateChordNow();
   if (!engine.playing && $("#play").textContent !== "▶") updateLabels();
   requestAnimationFrame(tick);
 }
@@ -320,6 +436,7 @@ async function applyKeyTempo() {
       if (loop.b !== null) loop.b *= k;
       persistSettings();
       setBusy(null);
+      renderChords();
     }
   } catch (e) {
     console.error(e);
@@ -384,6 +501,11 @@ $("#setB").onclick = () => setLoopPoint("b");
 $("#clearLoop").onclick = clearLoop;
 $("#rename").onclick = renameSong;
 $("#title").onclick = renameSong;
+$("#chordsToggle").onchange = (e) => {
+  showChords = e.target.checked;
+  try { localStorage.setItem("skl-chords", showChords ? "1" : "0"); } catch {}
+  renderChords();
+};
 $("#sepBtn").onclick = startSeparation;
 $("#sepCancel").onclick = cancelSeparation;
 $("#unsplitBtn").onclick = restoreFullMix;

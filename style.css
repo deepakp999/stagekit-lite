@@ -149,3 +149,21 @@ body.page { display: block; }
 .pbar { height: 8px; background: #222734; border-radius: 999px; overflow: hidden; }
 .pbar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
 .linkbtn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+
+/* ---------- chords ---------- */
+.title-row { flex-wrap: wrap; }
+.switch { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: .9rem; background: #222734; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; }
+.switch input { accent-color: var(--accent); width: 16px; height: 16px; }
+.chordpanel { background: #1c202a; border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 16px; }
+.chord-now { display: flex; gap: 28px; align-items: flex-end; flex-wrap: wrap; }
+.chord-now > div { display: flex; flex-direction: column; }
+.chord-now strong { font-size: 2.6rem; line-height: 1.1; color: var(--accent); min-width: 2.5ch; }
+.chord-now .next strong { font-size: 1.6rem; color: var(--text); }
+.chord-now .songkey { margin-left: auto; text-align: right; }
+.chord-now .songkey strong { font-size: 1.1rem; color: var(--text); }
+.chordstrip { display: flex; gap: 6px; overflow-x: auto; padding: 12px 0 4px; scroll-behavior: smooth; }
+.chordstrip button { flex: none; min-width: 52px; background: #222734; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px 10px; font: inherit; font-weight: 600; cursor: pointer; }
+.chordstrip button.now { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.chordstrip button.nc { color: var(--muted); font-weight: 400; }
+#chordStatus:empty { display: none; }
+@media (max-width: 760px) { .switch { margin-left: 0; } .chord-now strong { font-size: 2rem; } }

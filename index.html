@@ -47,7 +47,7 @@
           <li><b>Make it fit you</b><span>Shift the key for your voice or slow it down to learn a part.</span></li>
           <li><b>Practise</b><span>Loop a section, mute a stem and play along, export your mix.</span></li>
         </ol>
-        <p class="muted small center">New: split any song into vocals, drums, bass and other — right in your browser. Coming soon: chords and lyrics.</p>
+        <p class="muted small center">New: split any song into vocals, drums, bass and other, and see the chords as it plays — right in your browser.</p>
       </div>
 
       <!-- Player -->
@@ -55,6 +55,19 @@
         <div class="title-row">
           <h2 id="title" title="Click to rename" tabindex="0"></h2>
           <button id="rename" class="btn sm ghost" aria-label="Rename song">✎ Rename</button>
+          <label class="switch" title="Show the chords as the song plays">
+            <input id="chordsToggle" type="checkbox"> <span>🎸 Show chords</span>
+          </label>
+        </div>
+
+        <div id="chordPanel" class="chordpanel" hidden>
+          <div class="chord-now">
+            <div><span class="muted small">Now</span><strong id="chordNow">–</strong></div>
+            <div class="next"><span class="muted small">Next</span><strong id="chordNext">–</strong><span id="chordIn" class="muted small"></span></div>
+            <div class="songkey"><span class="muted small">Song key</span><strong id="songKey">–</strong></div>
+          </div>
+          <div id="chordStrip" class="chordstrip" aria-label="Chords — click one to jump there"></div>
+          <p id="chordStatus" class="muted small"></p>
         </div>
 
         <div class="timeline">
@@ -147,6 +160,7 @@
       <li><b>Speed:</b> 50–150% without changing the key.</li>
       <li><b>Loop:</b> set a start and end to repeat a section while you practise.</li>
       <li><b>Split into stems:</b> separates a full song into vocals, drums, bass and other using an AI model that runs on your device. The model (~180 MB) downloads once. With a graphics card (WebGPU) a song takes about a minute or two; on CPU only it can take 10 minutes or more.</li>
+      <li><b>Chords (optional):</b> turn on <b>Show chords</b> to see the current and next chord and the song's key. Chords follow your key change. They're detected automatically as simple major/minor chords, so treat them as a guide.</li>
       <li><b>Mixer:</b> <b>M</b> mutes a track, <b>S</b> plays only the tracks you solo.</li>
       <li><b>Download:</b> saves the mix you hear (key, speed, volumes) as a WAV file.</li>
     </ul>
