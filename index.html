@@ -47,7 +47,7 @@
           <li><b>Make it fit you</b><span>Shift the key for your voice or slow it down to learn a part.</span></li>
           <li><b>Practise</b><span>Loop a section, mute a stem and play along, export your mix.</span></li>
         </ol>
-        <p class="muted small center">New: split any song into vocals, drums, bass and other, and see the chords as it plays — right in your browser.</p>
+        <p class="muted small center">New: split any song into stems, see the chords, and write out the lyrics — all right in your browser.</p>
       </div>
 
       <!-- Player -->
@@ -55,6 +55,9 @@
         <div class="title-row">
           <h2 id="title" title="Click to rename" tabindex="0"></h2>
           <button id="rename" class="btn sm ghost" aria-label="Rename song">✎ Rename</button>
+          <label class="switch" title="Show the lyrics as the song plays">
+            <input id="lyricsToggle" type="checkbox"> <span>🎤 Lyrics</span>
+          </label>
           <label class="switch" title="Show the chords as the song plays">
             <input id="chordsToggle" type="checkbox"> <span>🎸 Show chords</span>
           </label>
@@ -68,6 +71,59 @@
           </div>
           <div id="chordStrip" class="chordstrip" aria-label="Chords — click one to jump there"></div>
           <p id="chordStatus" class="muted small"></p>
+        </div>
+
+        <div id="lyricsPanel" class="lyricspanel" hidden>
+          <div id="lyricsSetup">
+            <strong>🎤 Lyrics</strong>
+            <p class="muted small">Write out the words from this song with an AI model that runs on your device. Nothing is uploaded, and the lyrics are kept only in this browser. Expect some mistakes; you can edit them afterwards.</p>
+            <div class="lyr-opts">
+              <label>Language
+                <select id="lyrLang">
+                  <option value="auto">Detect automatically</option>
+                  <option value="en">English</option>
+                  <option value="hi">Hindi</option>
+                  <option value="ml">Malayalam</option>
+                  <option value="ta">Tamil</option>
+                  <option value="te">Telugu</option>
+                  <option value="kn">Kannada</option>
+                  <option value="bn">Bengali</option>
+                  <option value="mr">Marathi</option>
+                  <option value="pa">Punjabi</option>
+                  <option value="ur">Urdu</option>
+                  <option value="es">Spanish</option>
+                  <option value="fr">French</option>
+                </select>
+              </label>
+              <label>Quality
+                <select id="lyrModel"></select>
+              </label>
+            </div>
+            <div class="lyr-actions">
+              <button id="lyrStart" class="btn primary">Transcribe lyrics</button>
+              <a id="lyrFind" class="btn" target="_blank" rel="noopener">Find official lyrics ↗</a>
+            </div>
+            <p id="lyrNote" class="muted small"></p>
+          </div>
+
+          <div id="lyricsProgress" hidden>
+            <strong id="lyrTitle">Transcribing…</strong>
+            <span id="lyrDetail" class="muted small"></span>
+            <div class="pbar"><div id="lyrBar"></div></div>
+            <button id="lyrCancel" class="btn sm">Cancel</button>
+          </div>
+
+          <div id="lyricsView" hidden>
+            <div class="lyr-head">
+              <span class="muted small" id="lyrMeta"></span>
+              <div class="chips">
+                <button id="lyrEdit" class="chip">✎ Edit</button>
+                <button id="lyrRedo" class="chip">↻ Redo</button>
+                <a id="lyrFind2" class="chip" target="_blank" rel="noopener">Official lyrics ↗</a>
+              </div>
+            </div>
+            <div id="lyricsLines" class="lyrics" aria-live="off"></div>
+          </div>
         </div>
 
         <div class="timeline">
@@ -161,6 +217,7 @@
       <li><b>Loop:</b> set a start and end to repeat a section while you practise.</li>
       <li><b>Split into stems:</b> separates a full song into vocals, drums, bass and other using an AI model that runs on your device. The model (~180 MB) downloads once. With a graphics card (WebGPU) a song takes about a minute or two; on CPU only it can take 10 minutes or more.</li>
       <li><b>Chords (optional):</b> turn on <b>Show chords</b> to see the current and next chord and the song's key. Chords follow your key change. They're detected automatically as simple major/minor chords, so treat them as a guide.</li>
+      <li><b>Lyrics (optional):</b> turn on <b>Lyrics</b> to write out the words with an AI model on your device (Whisper). It works best after <b>Split into stems</b>, because it listens to the vocals only. You can edit any line, and <b>Find official lyrics</b> searches a licensed lyrics site.</li>
       <li><b>Mixer:</b> <b>M</b> mutes a track, <b>S</b> plays only the tracks you solo.</li>
       <li><b>Download:</b> saves the mix you hear (key, speed, volumes) as a WAV file.</li>
     </ul>
@@ -174,7 +231,7 @@
 
   <footer>
     <p>Everything is processed on your device. Only use music you have the right to use.</p>
-    <p class="small"><a href="privacy.html">Privacy</a> · Key/tempo: <a href="https://github.com/cutterbl/SoundTouchJS" rel="noopener">SoundTouchJS</a> · Stems: <a href="https://github.com/facebookresearch/demucs" rel="noopener">HTDemucs</a> via <a href="https://github.com/timcsy/demucs-web" rel="noopener">demucs-web</a> · <a href="https://github.com/deepakp999/stagekit-lite" rel="noopener">Source</a></p>
+    <p class="small"><a href="privacy.html">Privacy</a> · Key/tempo: <a href="https://github.com/cutterbl/SoundTouchJS" rel="noopener">SoundTouchJS</a> · Stems: <a href="https://github.com/facebookresearch/demucs" rel="noopener">HTDemucs</a> via <a href="https://github.com/timcsy/demucs-web" rel="noopener">demucs-web</a> · Lyrics: <a href="https://github.com/openai/whisper" rel="noopener">Whisper</a> via <a href="https://github.com/huggingface/transformers.js" rel="noopener">Transformers.js</a> · <a href="https://github.com/deepakp999/stagekit-lite" rel="noopener">Source</a></p>
   </footer>
 
   <script type="module" src="js/app.js"></script>

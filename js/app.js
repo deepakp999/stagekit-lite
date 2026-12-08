@@ -2,7 +2,7 @@ import { Engine } from "./engine.js";
 import { saveSong, getSong, deleteSong, listSongs, storageEstimate } from "./store.js";
 import { initAds } from "./ads.js";
 import { separate, isModelCached, hasWebGPU } from "./separate.js";
-import { MODEL_SIZE_MB } from "./config.js";
+import { MODEL_SIZE_MB, WHISPER_MODELS } from "./config.js";
 import { SR as CHORD_SR, chordName, keyName, keyUsesFlats } from "./chords.js";
 
 const $ = (s) => document.querySelector(s);
@@ -15,7 +15,11 @@ let chordJob = null;        // songId being analysed
 let chordIdx = -1;          // current chord index (for highlighting)
 let showChords = false;
 try { showChords = localStorage.getItem("skl-chords") === "1"; } catch {}
-let sepJob = null;          // { songId, title, job } while a separation runs
+let sepJob = null;
+let lyrJob = null;          // { songId, title, worker } while transcribing
+let lyrIdx = -1;
+let showLyrics = false;
+try { showLyrics = localStorage.getItem("skl-lyrics") === "1"; } catch {}          // { songId, title, job } while a separation runs
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -87,6 +91,7 @@ async function openSong(id) {
     updateSepUI();
     renderTracks();
     renderChords();
+    renderLyrics();
     renderLibrary();
     if (st.semitones || (st.tempo && st.tempo !== 1)) await applyKeyTempo();
   } catch (e) {
@@ -368,6 +373,178 @@ function updateChordNow(force = false) {
   $("#chordIn").textContent = secs != null && secs < 10 ? `in ${secs.toFixed(1)} s` : "";
 }
 
+// ---------- lyrics ----------
+
+const officialLyricsUrl = (title) => `https://www.musixmatch.com/search?query=${encodeURIComponent(title || "")}`;
+
+// The words come out far better from the vocals stem than from the full mix.
+async function vocalSignal() {
+  const voc = engine.tracks.find((t) => /vocal|voice/i.test(t.name));
+  const use = voc ? [voc] : engine.tracks;
+  const dur = Math.max(...use.map((t) => t.original.duration));
+  const off = new OfflineAudioContext(1, Math.ceil(dur * 16000), 16000);
+  for (const t of use) {
+    const src = off.createBufferSource();
+    src.buffer = t.original;
+    src.connect(off.destination);
+    src.start(0);
+  }
+  const r = await off.startRendering();
+  return { audio: r.getChannelData(0).slice(), source: voc ? "vocals" : "mix" };
+}
+
+function lyrStatus(m) {
+  const title = $("#lyrTitle"), detail = $("#lyrDetail"), bar = $("#lyrBar");
+  if (m.phase === "prepare") { title.textContent = "Preparing the vocals…"; detail.textContent = ""; bar.style.width = "2%"; }
+  else if (m.phase === "init") { title.textContent = "Loading the speech model…"; detail.textContent = ""; bar.style.width = "4%"; }
+  else if (m.phase === "model") {
+    title.textContent = "Downloading the speech model (first time only)…";
+    detail.textContent = `${(m.loaded / 1e6).toFixed(0)} of ${(m.total / 1e6).toFixed(0)} MB`;
+    bar.style.width = `${4 + Math.round((m.loaded / (m.total || 1)) * 26)}%`;
+  }
+  else if (m.phase === "transcribe") {
+    title.textContent = `Writing out the lyrics… ${Math.round(m.progress * 100)}%`;
+    const eta = m.part > 1 && m.eta > 3 ? ` · about ${m.eta > 90 ? Math.round(m.eta / 60) + " min" : Math.round(m.eta) + " s"} left` : "";
+    detail.textContent = `Part ${m.part} of ${m.parts} · ${m.backend === "webgpu" ? "using your GPU" : "using your CPU"} · ${m.lines} lines so far${eta}`;
+    bar.style.width = `${30 + Math.round(m.progress * 68)}%`;
+  }
+}
+
+async function startLyrics() {
+  if (!current || lyrJob) return;
+  const song = current;
+  const model = $("#lyrModel").value, language = $("#lyrLang").value;
+  try { localStorage.setItem("skl-lyr-prefs", JSON.stringify({ model, language })); } catch {}
+  lyrJob = { songId: song.id, title: song.title, worker: null };
+  renderLyrics();
+  lyrStatus({ phase: "prepare" });
+  let step = "prepare";
+  try {
+    const { audio, source } = await vocalSignal();
+    if (!lyrJob) return;
+    const worker = new Worker(new URL("./lyrics-worker.js", import.meta.url), { type: "module" });
+    lyrJob.worker = worker;
+    const result = await new Promise((resolve, reject) => {
+      worker.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === "status") lyrStatus(m);
+        else if (m.type === "done") resolve(m);
+        else if (m.type === "error") { step = m.step; reject(new Error(m.message)); }
+      };
+      worker.onerror = (e) => reject(new Error(e.message || "Lyrics worker failed"));
+      worker.postMessage({ type: "run", audio, model, language }, [audio.buffer]);
+    });
+    worker.terminate();
+    const fresh = await getSong(song.id);
+    if (!fresh) return;
+    fresh.lyrics = { lines: result.lines, model, language, source, created: Date.now() };
+    await saveSong(fresh);
+    if (current?.id === song.id) current.lyrics = fresh.lyrics;
+    toast(result.lines.length ? `Lyrics ready: ${result.lines.length} lines. Tap a line to jump there.` : "No clear singing found. Try “Split into stems” first, or pick the language.");
+  } catch (e) {
+    if (lyrJob) {
+      console.error(e);
+      const why = { engine: "Couldn't load the speech engine (cdn.jsdelivr.net). An ad blocker may be blocking it.",
+                    model: "Couldn't download the speech model. Check your connection and try again.",
+                    transcribe: "Transcription stopped partway. This device may be low on memory; try the Standard quality." }[step];
+      toast(`${why || "Transcription failed in this browser. Try the latest Chrome or Edge."} (Details: ${e.message.slice(0, 140)})`);
+    }
+  } finally {
+    lyrJob?.worker?.terminate();
+    lyrJob = null;
+    renderLyrics();
+  }
+}
+
+function cancelLyrics() {
+  if (!lyrJob) return;
+  lyrJob.worker?.terminate();
+  lyrJob = null;
+  renderLyrics();
+  toast("Transcription cancelled.");
+}
+
+function renderLyrics() {
+  $("#lyricsToggle").checked = showLyrics;
+  const panel = $("#lyricsPanel");
+  panel.hidden = !showLyrics || !current;
+  lyrIdx = -1;
+  if (panel.hidden) return;
+  const running = lyrJob && lyrJob.songId === current.id;
+  const L = current.lyrics;
+  $("#lyricsProgress").hidden = !running;
+  $("#lyricsSetup").hidden = running || !!L;
+  $("#lyricsView").hidden = running || !L;
+  for (const a of ["#lyrFind", "#lyrFind2"]) $(a).href = officialLyricsUrl(current.title);
+
+  if (!L && !running) {
+    const busyElsewhere = lyrJob && lyrJob.songId !== current.id;
+    $("#lyrStart").disabled = !!busyElsewhere;
+    const hasVocals = engine.tracks.some((t) => /vocal|voice/i.test(t.name));
+    $("#lyrNote").textContent = busyElsewhere ? `Busy with “${lyrJob.title}”. Try again when it finishes.`
+      : hasVocals ? "Using the Vocals stem for best accuracy."
+      : "Tip: click “Separate stems” first. Listening to the vocals alone gives much better lyrics.";
+  }
+  if (L) {
+    const box = $("#lyricsLines");
+    box.innerHTML = "";
+    box.classList.remove("editing");
+    $("#lyrEdit").textContent = "✎ Edit";
+    if (!L.lines.length) box.innerHTML = `<p class="empty">No clear singing was found. Try Redo with a specific language, or split into stems first.</p>`;
+    L.lines.forEach((ln, i) => {
+      const d = document.createElement("div");
+      d.className = "line";
+      d.textContent = ln.text;
+      d.title = fmt(ln.start / 1);
+      d.onclick = () => { if (!box.classList.contains("editing")) engine.seek(ln.start / engine.tempo + 0.01); };
+      d.onblur = () => {
+        const t = d.textContent.trim();
+        if (t !== ln.text) { ln.text = t; saveSong(current); }
+      };
+      box.appendChild(d);
+    });
+    const lang = $("#lyrLang").querySelector(`option[value="${L.language}"]`)?.textContent || L.language;
+    $("#lyrMeta").textContent = `Transcribed on this device · ${lang} · ${L.source === "vocals" ? "from the vocals stem" : "from the full mix"} · may contain mistakes`;
+  }
+  updateLyricNow(true);
+}
+
+function updateLyricNow(force = false) {
+  const L = current?.lyrics;
+  if (!showLyrics || !L?.lines.length || $("#lyricsView").hidden) return;
+  const box = $("#lyricsLines");
+  if (box.classList.contains("editing")) return;
+  const t = engine.position * engine.tempo;
+  let i = -1;
+  for (let k = 0; k < L.lines.length; k++) { if (L.lines[k].start <= t + 0.15) i = k; else break; }
+  if (i === lyrIdx && !force) return;
+  lyrIdx = i;
+  box.querySelector(".now")?.classList.remove("now");
+  const el = box.children[i];
+  if (el) {
+    el.classList.add("now");
+    box.scrollTop = el.offsetTop - box.offsetTop - box.clientHeight / 2 + el.clientHeight / 2;
+  }
+}
+
+function toggleEditLyrics() {
+  const box = $("#lyricsLines");
+  const editing = !box.classList.contains("editing");
+  box.classList.toggle("editing", editing);
+  box.querySelectorAll(".line").forEach((d) => (d.contentEditable = editing ? "plaintext-only" : "false"));
+  $("#lyrEdit").textContent = editing ? "✓ Done" : "✎ Edit";
+  if (!editing) { saveSong(current); updateLyricNow(true); }
+}
+
+async function redoLyrics() {
+  if (!current?.lyrics || !confirm("Transcribe this song again? Your edits will be replaced.")) return;
+  $("#lyrLang").value = current.lyrics.language || "auto";
+  $("#lyrModel").value = current.lyrics.model || "base";
+  delete current.lyrics;
+  await saveSong(current);
+  renderLyrics();
+}
+
 // ---------- loop ----------
 
 function setLoopPoint(which) {
@@ -417,6 +594,7 @@ function tick() {
   if (!$("#seek").matches(":active")) $("#seek").value = frac * 1000;
   $("#fill").style.width = `${frac * 100}%`;
   updateChordNow();
+  updateLyricNow();
   if (!engine.playing && $("#play").textContent !== "▶") updateLabels();
   requestAnimationFrame(tick);
 }
@@ -506,6 +684,21 @@ $("#chordsToggle").onchange = (e) => {
   try { localStorage.setItem("skl-chords", showChords ? "1" : "0"); } catch {}
   renderChords();
 };
+$("#lyricsToggle").onchange = (e) => {
+  showLyrics = e.target.checked;
+  try { localStorage.setItem("skl-lyrics", showLyrics ? "1" : "0"); } catch {}
+  renderLyrics();
+};
+for (const [k, m] of Object.entries(WHISPER_MODELS)) $("#lyrModel").add(new Option(m.label, k));
+try {
+  const prefs = JSON.parse(localStorage.getItem("skl-lyr-prefs") || "{}");
+  if (prefs.model) $("#lyrModel").value = prefs.model;
+  if (prefs.language) $("#lyrLang").value = prefs.language;
+} catch {}
+$("#lyrStart").onclick = startLyrics;
+$("#lyrCancel").onclick = cancelLyrics;
+$("#lyrEdit").onclick = toggleEditLyrics;
+$("#lyrRedo").onclick = redoLyrics;
 $("#sepBtn").onclick = startSeparation;
 $("#sepCancel").onclick = cancelSeparation;
 $("#unsplitBtn").onclick = restoreFullMix;
@@ -525,7 +718,7 @@ $("#export").onclick = async () => {
 };
 
 document.addEventListener("keydown", (e) => {
-  if (e.target.closest("input, textarea, dialog") || $("#player").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest("input, textarea, select, dialog") || e.target.isContentEditable || $("#player").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (e.code === "Space") { e.preventDefault(); $("#play").click(); }
   else if (e.key === "ArrowLeft") $("#back").click();

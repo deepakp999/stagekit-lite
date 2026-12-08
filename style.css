@@ -167,3 +167,23 @@ body.page { display: block; }
 .chordstrip button.nc { color: var(--muted); font-weight: 400; }
 #chordStatus:empty { display: none; }
 @media (max-width: 760px) { .switch { margin-left: 0; } .chord-now strong { font-size: 2rem; } }
+
+/* ---------- lyrics ---------- */
+.title-row .switch + .switch { margin-left: 0; }
+.lyricspanel { background: #1c202a; border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 16px; }
+.lyricspanel p { margin: 6px 0; }
+#lyricsProgress { display: flex; flex-direction: column; gap: 8px; }
+#lyricsProgress[hidden], #lyricsSetup[hidden], #lyricsView[hidden] { display: none; }
+#lyricsProgress .btn { align-self: flex-start; }
+.lyr-opts { display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 0; }
+.lyr-opts label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); }
+.lyr-opts select { background: #222734; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; }
+.lyr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+a.btn, a.chip { text-decoration: none; display: inline-flex; align-items: center; }
+.lyr-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.lyrics { max-height: 260px; overflow-y: auto; scroll-behavior: smooth; padding: 4px 2px; }
+.lyrics .line { padding: 6px 10px; border-radius: 8px; font-size: 1.15rem; line-height: 1.45; color: var(--muted); cursor: pointer; }
+.lyrics .line:hover { background: #222734; }
+.lyrics .line.now { color: var(--text); background: #13221f; font-weight: 600; }
+.lyrics.editing .line { cursor: text; outline: 1px dashed var(--line); margin-bottom: 4px; color: var(--text); }
+.lyrics .empty { color: var(--muted); padding: 8px; }

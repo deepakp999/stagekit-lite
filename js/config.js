@@ -11,3 +11,12 @@ const isLocal = /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(self.location.hostn
 export const MODEL_URL = isLocal ? HF_MODEL : new URL("/models/htdemucs_embedded.onnx", self.location.origin).href;
 export const MODEL_SIZE_MB = 180;
 export const MODEL_CACHE = "stagekit-lite-models-v1";
+
+// Lyrics transcription: Whisper via Transformers.js (Apache-2.0), loaded as an ES module from jsDelivr.
+export const TRANSFORMERS_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/+esm";
+// Model files come through our own origin (/hf/...) on the live site, for the same CORS reason as above.
+export const HF_HOST = isLocal ? "https://huggingface.co/" : new URL("/hf/", self.location.origin).href;
+export const WHISPER_MODELS = {
+  base: { id: "onnx-community/whisper-base", mb: 80, label: "Standard (~80 MB, faster)" },
+  small: { id: "onnx-community/whisper-small", mb: 250, label: "Better for Indian languages (~250 MB)" },
+};
