@@ -141,3 +141,11 @@ body.page { display: block; }
   .track { grid-template-columns: 1fr auto auto; }
   .track input { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* ---------- stem separation ---------- */
+.sep { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 12px; padding: 14px; border: 1px solid var(--accent); border-radius: 10px; background: #13221f; }
+.sep.running { border-color: var(--line); background: #1c202a; }
+.sep-text { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 220px; }
+.pbar { height: 8px; background: #222734; border-radius: 999px; overflow: hidden; }
+.pbar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }

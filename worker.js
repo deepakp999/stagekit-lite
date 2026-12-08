@@ -1,0 +1,36 @@
+// Cloudflare Worker in front of the static site.
+// Serves the stem-separation model from this site's own origin (/models/...), fetched from
+// Hugging Face and cached at Cloudflare's edge. Same-origin means no CORS problems in browsers.
+// Every other request is a normal static file.
+const MODELS = {
+  "/models/htdemucs_embedded.onnx":
+    "https://huggingface.co/timcsy/demucs-web-onnx/resolve/main/htdemucs_embedded.onnx",
+};
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const upstream = MODELS[url.pathname];
+    if (!upstream) return env.ASSETS.fetch(request);
+    if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
+
+    const cache = caches.default;
+    const key = new Request(url.origin + url.pathname, { method: "GET" });
+    let res = await cache.match(key);
+    if (!res) {
+      const up = await fetch(upstream, { cf: { cacheEverything: true, cacheTtl: 60 * 60 * 24 * 30 } });
+      if (!up.ok) return new Response(`Model unavailable (upstream ${up.status})`, { status: 502 });
+      res = new Response(up.body, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "Content-Length": up.headers.get("Content-Length") || "",
+          "Cache-Control": "public, max-age=31536000, immutable",
+        },
+      });
+      if (!res.headers.get("Content-Length")) res.headers.delete("Content-Length");
+      ctx.waitUntil(cache.put(key, res.clone()));
+    }
+    return request.method === "HEAD" ? new Response(null, { headers: res.headers }) : res;
+  },
+};
