@@ -30,7 +30,7 @@ Split any song into vocals, drums, bass and other with an AI model that runs on 
 | Feature | What it does |
 |---|---|
 | **Split into stems** | One click separates a full song into **Vocals, Drums, Bass and Other** with Meta's HTDemucs v4 model, running in your browser on the GPU (WebGPU) or CPU. The ~180 MB model downloads once and is cached. You can go back to the full mix at any time. |
-| **Lyrics (optional)** | Turn on **Lyrics** to write out the words with Whisper running on your device (Standard ~80 MB or Better for Indian languages ~250 MB, downloaded once). Uses the vocals stem when available. Lines highlight as the song plays, tap to jump, edit to fix mistakes. **Find official lyrics** opens a licensed lyrics site. Nothing is uploaded and the site never hosts lyrics. |
+| **Lyrics (optional)** | Turn on **Lyrics** to write out the words with Whisper running on your device (Standard ~75–145 MB or Better for Indian languages ~250–410 MB depending on GPU/CPU, downloaded once). Uses the vocals stem when available. Lines highlight as the song plays, tap to jump, edit to fix mistakes. **Find official lyrics** opens a licensed lyrics site. Nothing is uploaded and the site never hosts lyrics. |
 | **Chords (optional)** | Turn on **Show chords** to see the current and next chord, a tappable chord strip and the song's key. Chords follow your key change. Off by default, so singers don't see it. |
 | **Add songs** | Drop one full song, or several stems at once (vocals, drums, bass, …) and they become one multitrack song. Accepts MP3, WAV, FLAC, M4A/AAC, OGG and Opus. |
 | **Key change** | Shift every track ±6 semitones without changing the speed. |

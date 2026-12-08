@@ -10,9 +10,17 @@ const post = (m) => self.postMessage(m);
 let tf = null;
 let asr = null, asrKey = "", backend = "wasm";
 
-async function hasGPU() {
-  try { return !!(navigator.gpu && (await navigator.gpu.requestAdapter())); } catch { return false; }
+async function gpuInfo() {
+  try {
+    const a = navigator.gpu && (await navigator.gpu.requestAdapter());
+    return a ? { gpu: true, f16: a.features.has("shader-f16") } : { gpu: false };
+  } catch { return { gpu: false }; }
 }
+
+// Compact weights so each file stays small enough for the browser to cache reliably.
+// GPU: fp16 encoder when the GPU supports it, else 4-bit; 4-bit decoder. CPU: 8-bit throughout.
+const GPU_DTYPE = (f16) => ({ encoder_model: f16 ? "fp16" : "q4", decoder_model_merged: "q4" });
+const CPU_DTYPE = "q8";
 
 async function load(modelKey) {
   if (asr && asrKey === modelKey) return;
@@ -30,16 +38,16 @@ async function load(modelKey) {
   };
 
   const id = WHISPER_MODELS[modelKey].id;
-  const gpu = await hasGPU();
+  const { gpu, f16 } = await gpuInfo();
   try {
     asr = await tf.pipeline("automatic-speech-recognition", id, gpu
-      ? { device: "webgpu", dtype: { encoder_model: "fp32", decoder_model_merged: "q4" }, progress_callback }
-      : { device: "wasm", dtype: "q8", progress_callback });
+      ? { device: "webgpu", dtype: GPU_DTYPE(f16), progress_callback }
+      : { device: "wasm", dtype: CPU_DTYPE, progress_callback });
     backend = gpu ? "webgpu" : "wasm";
   } catch (e) {
     if (!gpu) throw e;
     console.warn("WebGPU failed, retrying on CPU:", e);
-    asr = await tf.pipeline("automatic-speech-recognition", id, { device: "wasm", dtype: "q8", progress_callback });
+    asr = await tf.pipeline("automatic-speech-recognition", id, { device: "wasm", dtype: CPU_DTYPE, progress_callback });
     backend = "wasm";
   }
   asrKey = modelKey;
@@ -50,11 +58,29 @@ const rms = (a) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * a
 // Whisper invents text on music without singing; drop the usual suspects.
 const JUNK = /^[\s♪♫🎵🎶.,!?…\-–—*()[\]]*$|^\s*\(?\[?(music|instrumental|applause|silence|laughs?|singing|humming)\]?\)?\s*$|thank(s| you) for watching|subscribe|subtitles? by|amara\.org/i;
 
+// Whisper sometimes loops on instrumental parts ("word word word …") or splits a character in half (U+FFFD).
+export function looksLikeLoop(text) {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length < 6) return false;
+  const unique = new Set(words).size;
+  if (unique / words.length < 0.2) return true;          // almost all the same word(s)
+  let run = 1;
+  for (let i = 1; i < words.length; i++) {                // one word repeated 6+ times in a row
+    run = words[i] === words[i - 1] ? run + 1 : 1;
+    if (run >= 6) return true;
+  }
+  return false;
+}
+
+export function cleanText(raw) {
+  return (raw || "").replace(/\uFFFD+/g, "").replace(/\s+/g, " ").trim();
+}
+
 function cleanLines(chunks, offset) {
   const out = [];
   for (const c of chunks || []) {
-    const text = (c.text || "").replace(/\s+/g, " ").trim();
-    if (!text || JUNK.test(text)) continue;
+    const text = cleanText(c.text);
+    if (!text || JUNK.test(text) || looksLikeLoop(text)) continue;
     const [s, e] = c.timestamp || [0, null];
     const start = offset + (s ?? 0);
     const end = offset + (e ?? s + 3);
@@ -83,18 +109,21 @@ self.onmessage = async (e) => {
       const piece = audio.subarray(i * CHUNK * SR, Math.min(audio.length, (i + 1) * CHUNK * SR));
       // Skip near-silent chunks (common with a vocals stem) — saves time and avoids invented text.
       if (piece.length > SR && rms(piece) > songRms * 0.15) {
-        const out = await asr(piece, {
-          return_timestamps: true,
-          task: "transcribe",
-          ...(language && language !== "auto" ? { language } : {}),
-        });
+        // Always pass the language and task explicitly: without them Whisper may *translate* to English.
+        const out = await asr(piece, { return_timestamps: true, task: "transcribe", language });
         lines.push(...cleanLines(out.chunks, i * CHUNK));
       }
       const done = (i + 1) / total;
       const elapsed = (performance.now() - started) / 1000;
       post({ type: "status", phase: "transcribe", backend, progress: done, part: i + 1, parts: total, eta: elapsed / done - elapsed, lines: lines.length });
     }
-    post({ type: "done", lines, backend });
+    // Did the browser actually keep the model files? (Cache writes fail silently when storage is short.)
+    let cached = null;
+    try {
+      const keys = await (await caches.open("transformers-cache")).keys();
+      cached = keys.some((k) => k.url.includes(WHISPER_MODELS[model].id) && k.url.endsWith(".onnx"));
+    } catch {}
+    post({ type: "done", lines, backend, cached });
   } catch (err) {
     console.error(err);
     post({ type: "error", step, message: String(err?.message || err) });

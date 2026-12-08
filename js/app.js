@@ -2,7 +2,7 @@ import { Engine } from "./engine.js";
 import { saveSong, getSong, deleteSong, listSongs, storageEstimate } from "./store.js";
 import { initAds } from "./ads.js";
 import { separate, isModelCached, hasWebGPU } from "./separate.js";
-import { MODEL_SIZE_MB, WHISPER_MODELS } from "./config.js";
+import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE } from "./config.js";
 import { SR as CHORD_SR, chordName, keyName, keyUsesFlats } from "./chords.js";
 
 const $ = (s) => document.querySelector(s);
@@ -393,11 +393,13 @@ async function vocalSignal() {
   return { audio: r.getChannelData(0).slice(), source: voc ? "vocals" : "mix" };
 }
 
+let lyrModelReady = false;
 function lyrStatus(m) {
   const title = $("#lyrTitle"), detail = $("#lyrDetail"), bar = $("#lyrBar");
   if (m.phase === "prepare") { title.textContent = "Preparing the vocals…"; detail.textContent = ""; bar.style.width = "2%"; }
   else if (m.phase === "init") { title.textContent = "Loading the speech model…"; detail.textContent = ""; bar.style.width = "4%"; }
   else if (m.phase === "model") {
+    if (lyrModelReady) { title.textContent = "Loading the speech model…"; detail.textContent = "From this browser"; return; }
     title.textContent = "Downloading the speech model (first time only)…";
     detail.textContent = `${(m.loaded / 1e6).toFixed(0)} of ${(m.total / 1e6).toFixed(0)} MB`;
     bar.style.width = `${4 + Math.round((m.loaded / (m.total || 1)) * 26)}%`;
@@ -410,11 +412,42 @@ function lyrStatus(m) {
   }
 }
 
+// Which device the transcriber will use, to show honest download sizes.
+let whisperDevice = null;
+async function getWhisperDevice() {
+  if (whisperDevice) return whisperDevice;
+  try {
+    const a = navigator.gpu && (await navigator.gpu.requestAdapter());
+    whisperDevice = a ? (a.features.has("shader-f16") ? "gpu16" : "gpu") : "cpu";
+  } catch { whisperDevice = "cpu"; }
+  return whisperDevice;
+}
+
+async function whisperCached(modelKey) {
+  try {
+    const keys = await (await caches.open(WHISPER_CACHE)).keys();
+    return keys.some((k) => k.url.includes(WHISPER_MODELS[modelKey].id) && k.url.endsWith(".onnx"));
+  } catch { return false; }
+}
+
+async function refreshModelOptions() {
+  const dev = await getWhisperDevice();
+  const sel = $("#lyrModel");
+  for (const opt of sel.options) {
+    const m = WHISPER_MODELS[opt.value];
+    const ready = await whisperCached(opt.value);
+    opt.textContent = `${m.label} (${ready ? "downloaded" : `~${m.mb[dev]} MB, once`})`;
+  }
+}
+
 async function startLyrics() {
+  // Ask the browser not to evict big model files (granted silently by most browsers for engaged sites).
+  try { await navigator.storage?.persist?.(); } catch {}
   if (!current || lyrJob) return;
   const song = current;
   const model = $("#lyrModel").value, language = $("#lyrLang").value;
   try { localStorage.setItem("skl-lyr-prefs", JSON.stringify({ model, language })); } catch {}
+  lyrModelReady = await whisperCached(model);
   lyrJob = { songId: song.id, title: song.title, worker: null };
   renderLyrics();
   lyrStatus({ phase: "prepare" });
@@ -440,7 +473,9 @@ async function startLyrics() {
     fresh.lyrics = { lines: result.lines, model, language, source, created: Date.now() };
     await saveSong(fresh);
     if (current?.id === song.id) current.lyrics = fresh.lyrics;
-    toast(result.lines.length ? `Lyrics ready: ${result.lines.length} lines. Tap a line to jump there.` : "No clear singing found. Try “Split into stems” first, or pick the language.");
+    const msg = result.lines.length ? `Lyrics ready: ${result.lines.length} lines. Tap a line to jump there.` : "No clear singing found. Try “Split into stems” first, and check the song language.";
+    toast(result.cached === false ? `${msg} Note: your browser didn't keep the speech model (low disk space?), so it will download again next time.` : msg);
+    refreshModelOptions();
   } catch (e) {
     if (lyrJob) {
       console.error(e);
@@ -481,6 +516,7 @@ function renderLyrics() {
     const busyElsewhere = lyrJob && lyrJob.songId !== current.id;
     $("#lyrStart").disabled = !!busyElsewhere;
     const hasVocals = engine.tracks.some((t) => /vocal|voice/i.test(t.name));
+    refreshModelOptions();
     $("#lyrNote").textContent = busyElsewhere ? `Busy with “${lyrJob.title}”. Try again when it finishes.`
       : hasVocals ? "Using the Vocals stem for best accuracy."
       : "Tip: click “Separate stems” first. Listening to the vocals alone gives much better lyrics.";
@@ -538,7 +574,7 @@ function toggleEditLyrics() {
 
 async function redoLyrics() {
   if (!current?.lyrics || !confirm("Transcribe this song again? Your edits will be replaced.")) return;
-  $("#lyrLang").value = current.lyrics.language || "auto";
+  if (current.lyrics.language && current.lyrics.language !== "auto") $("#lyrLang").value = current.lyrics.language;
   $("#lyrModel").value = current.lyrics.model || "base";
   delete current.lyrics;
   await saveSong(current);
@@ -693,9 +729,10 @@ for (const [k, m] of Object.entries(WHISPER_MODELS)) $("#lyrModel").add(new Opti
 try {
   const prefs = JSON.parse(localStorage.getItem("skl-lyr-prefs") || "{}");
   if (prefs.model) $("#lyrModel").value = prefs.model;
-  if (prefs.language) $("#lyrLang").value = prefs.language;
+  if (prefs.language && prefs.language !== "auto") $("#lyrLang").value = prefs.language;
 } catch {}
 $("#lyrStart").onclick = startLyrics;
+$("#lyrModel").onchange = refreshModelOptions;
 $("#lyrCancel").onclick = cancelLyrics;
 $("#lyrEdit").onclick = toggleEditLyrics;
 $("#lyrRedo").onclick = redoLyrics;
