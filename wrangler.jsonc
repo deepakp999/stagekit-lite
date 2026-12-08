@@ -1,0 +1,10 @@
+{
+  // Cloudflare Workers static-assets site. Name must match the Workers project in the dashboard.
+  "name": "stagekit-lite",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "."
+  },
+  // Lets branch pushes build preview URLs (npx wrangler preview).
+  "previews": {}
+}
