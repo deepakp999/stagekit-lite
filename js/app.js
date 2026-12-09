@@ -48,7 +48,29 @@ async function renderLibrary() {
     ul.appendChild(li);
   }
   const est = await storageEstimate();
-  $("#storage").textContent = est && songs.length ? `${(est.usage / 1e6).toFixed(0)} MB stored in this browser` : "";
+  const models = await modelCacheNames();
+  $("#storage").textContent = est && (songs.length || models.length) ? `${(est.usage / 1e6).toFixed(0)} MB stored in this browser` : "";
+  $("#clearModels").hidden = !models.length || !!sepJob || !!lyrJob;
+}
+
+// AI model downloads live in Cache Storage; songs live in IndexedDB. Removing models keeps songs.
+const MODEL_CACHES = ["stagekit-lite-models-v1", "transformers-cache"];
+async function modelCacheNames() {
+  try {
+    const out = [];
+    for (const k of await caches.keys()) {
+      if (MODEL_CACHES.includes(k) && (await (await caches.open(k)).keys()).length) out.push(k);
+    }
+    return out;
+  } catch { return []; }
+}
+async function clearModels() {
+  if (sepJob || lyrJob) return toast("Wait for the current job to finish first.");
+  if (!confirm("Remove the downloaded AI models (stems and lyrics)? Your songs, stems and lyrics stay. The models download again next time you use those features.")) return;
+  for (const k of await modelCacheNames()) { try { await caches.delete(k); } catch {} }
+  toast("AI models removed.");
+  renderLibrary();
+  if (current) updateSepUI();
 }
 
 async function addFiles(files) {
@@ -772,6 +794,8 @@ $("#sepBtn").onclick = startSeparation;
 $("#sepTryAnyway").onclick = () => { sepPhoneOverride = true; updateSepUI(); };
 $("#sepCancel").onclick = cancelSeparation;
 $("#unsplitBtn").onclick = restoreFullMix;
+$("#clearModels").onclick = clearModels;
+if (matchMedia("(pointer: coarse)").matches) document.querySelectorAll(".pick-verb").forEach((e) => (e.textContent = "or tap to choose"));
 $("#helpBtn").onclick = () => $("#help").showModal();
 engine.onEnded = updateLabels;
 
