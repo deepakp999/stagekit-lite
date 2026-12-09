@@ -186,11 +186,14 @@
         <div id="sepPanel" class="sep" hidden>
           <div class="sep-text">
             <strong>✨ Split into stems</strong>
-            <span>Separate this song into <b>Vocals</b>, <b>Drums</b>, <b>Bass</b> and <b>Other</b> so you can mute any part and play or sing along. Runs on your device.</span>
+            <span id="sepDesc">Separate this song into <b>Vocals</b>, <b>Drums</b>, <b>Bass</b> and <b>Other</b> so you can mute any part and play or sing along. Runs on your device.</span>
             <span id="sepNote" class="muted small"></span>
           </div>
-          <button id="sepBtn" class="btn primary">Separate stems</button>
-          <p id="sepPhone" class="sep-phone" hidden>📱 Splitting into stems needs a laptop or desktop: the AI model needs more memory than phone browsers allow, so the page would reload. Everything else (key, speed, loop, chords, lyrics) works on your phone. <button id="sepTryAnyway" class="linkbtn">Try anyway</button></p>
+          <div class="sep-btns">
+            <button id="sepBtn" class="btn primary">Separate 4 stems</button>
+            <button id="sepLiteBtn" class="btn">Vocals + music only</button>
+          </div>
+          <p id="sepPhone" class="sep-phone" hidden>📱 The full 4-stem split (drums, bass…) needs a laptop or desktop; on phones the page runs out of memory. <button id="sepTryAnyway" class="linkbtn">Try it anyway</button></p>
         </div>
         <div id="sepProgress" class="sep running" hidden>
           <div class="sep-text">
@@ -215,6 +218,7 @@
       <li><b>Key:</b> shifts every track up or down in semitones without changing speed.</li>
       <li><b>Speed:</b> 50–150% without changing the key.</li>
       <li><b>Loop:</b> set a start and end to repeat a section while you practise.</li>
+      <li><b>Vocals + music only:</b> a lighter split (about 52 MB, works on phones) into just the singing and everything else, which is all you need for karaoke or to sing along. It also makes lyrics more accurate.</li>
       <li><b>Split into stems:</b> separates a full song into vocals, drums, bass and other using an AI model that runs on your device. The model (~180 MB) downloads once. With a graphics card (WebGPU) a song takes about a minute or two; on CPU only it can take 10 minutes or more.</li>
       <li><b>Chords (optional):</b> turn on <b>Show chords</b> to see the current and next chord and the song's key. Chords follow your key change. They're detected automatically as simple major/minor chords, so treat them as a guide.</li>
       <li><b>Lyrics (optional):</b> turn on <b>Lyrics</b> to write out the words with an AI model on your device (Whisper). It works best after <b>Split into stems</b>, because it listens to the vocals only. You can edit any line, and <b>Find official lyrics</b> searches a licensed lyrics site.</li>
@@ -231,7 +235,7 @@
 
   <footer>
     <p>Everything is processed on your device. Only use music you have the right to use.</p>
-    <p class="small"><a href="privacy.html">Privacy</a> · Key/tempo: <a href="https://github.com/cutterbl/SoundTouchJS" rel="noopener">SoundTouchJS</a> · Stems: <a href="https://github.com/facebookresearch/demucs" rel="noopener">HTDemucs</a> via <a href="https://github.com/timcsy/demucs-web" rel="noopener">demucs-web</a> · Lyrics: <a href="https://github.com/openai/whisper" rel="noopener">Whisper</a> via <a href="https://github.com/huggingface/transformers.js" rel="noopener">Transformers.js</a> · <a href="https://github.com/deepakp999/stagekit-lite" rel="noopener">Source</a></p>
+    <p class="small"><a href="privacy.html">Privacy</a> · Key/tempo: <a href="https://github.com/cutterbl/SoundTouchJS" rel="noopener">SoundTouchJS</a> · Stems: <a href="https://github.com/facebookresearch/demucs" rel="noopener">HTDemucs</a> via <a href="https://github.com/timcsy/demucs-web" rel="noopener">demucs-web</a>, <a href="https://github.com/deezer/spleeter" rel="noopener">Spleeter</a> via <a href="https://github.com/k2-fsa/sherpa-onnx" rel="noopener">sherpa-onnx</a> · Lyrics: <a href="https://github.com/openai/whisper" rel="noopener">Whisper</a> via <a href="https://github.com/huggingface/transformers.js" rel="noopener">Transformers.js</a> · <a href="https://github.com/deepakp999/stagekit-lite" rel="noopener">Source</a></p>
   </footer>
 
   <script type="module" src="js/app.js"></script>

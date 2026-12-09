@@ -22,3 +22,11 @@ export const WHISPER_MODELS = {
   small: { id: "onnx-community/whisper-small", label: "Better for Indian languages", mb: { gpu: 300, gpu16: 410, cpu: 250 } },
 };
 export const WHISPER_CACHE = "transformers-cache";
+
+// Light 2-stem separation for phones: Deezer Spleeter (MIT), int8 ONNX export by k2-fsa/sherpa-onnx.
+const SPLEETER_REPO = "csukuangfj/sherpa-onnx-spleeter-2stems-int8";
+export const SPLEETER = {
+  vocals: `${HF_HOST}${SPLEETER_REPO}/resolve/main/vocals.int8.onnx`,
+  accompaniment: `${HF_HOST}${SPLEETER_REPO}/resolve/main/accompaniment.int8.onnx`,
+  mb: 52,
+};
