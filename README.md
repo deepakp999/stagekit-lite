@@ -40,6 +40,7 @@ Split any song into vocals, drums, bass and other with an AI model that runs on 
 | **Mixer** | Volume, mute and solo for each track. All tracks stay sample-locked. |
 | **Download my version** | Exports exactly what you hear (key, speed, volumes, mutes) as a WAV file. |
 | **Save & restore** | **💾 Save song + stems** downloads one `.stagekit.zip` with the song, its stems, chords, lyrics and settings. Drop it back in any time (or on another device) to get everything back without re-splitting. It's a normal ZIP, so the stems can also be unzipped and used in any DAW. **Clear all songs** frees space, with a warning to save first. |
+| **Google Drive (optional)** | **Connect Google Drive**, then **☁️ Save to Drive** to keep a song with its stems in a *StageKit* folder in your own Drive. Open it on any other device from the ☁️ Google Drive list, e.g. split on a laptop, play on your phone at the gig, then remove it from the browser. Uses the narrow `drive.file` permission (StageKit only sees files it created). |
 | **Song library** | Songs and their settings are saved in your browser, so they're there next time. Rename or delete any time. |
 | **Works on phones** | Responsive layout for mobile and tablet. |
 
@@ -102,6 +103,7 @@ js/engine.js            Audio engine: multitrack playback, key/tempo, WAV export
 js/stretch-worker.js    Web Worker: SoundTouch pitch/tempo rendering
 js/store.js             IndexedDB song library
 js/zip.js               Minimal stored-ZIP writer/reader on Blobs (save & restore songs)
+js/drive.js             Google Drive sync (Google Identity Services + Drive API v3, drive.file scope)
 js/separate.js          Stem separation: decode at 44.1 kHz, run worker, build WAV stems
 js/separate-worker.js   Web Worker: model download/cache, ONNX Runtime (WebGPU/WASM), HTDemucs
 js/config.js            Model and ONNX Runtime URLs
@@ -139,6 +141,18 @@ Any static host works. The live site uses **Cloudflare Pages**:
 3. Custom domain: `stagekit.lumivoxx.com`
 
 Every push to `main` deploys automatically.
+
+## Google Drive setup (one time)
+
+Drive sync needs a Google OAuth **Web client ID** (public, not a secret). Until it's set, the feature is hidden.
+
+1. https://console.cloud.google.com → create a project (e.g. *StageKit Lite*).
+2. **APIs & Services → Library →** enable **Google Drive API**.
+3. **Google Auth Platform → Branding:** app name *StageKit Lite*, support email, app home page `https://stagekit.lumivoxx.com`, privacy policy `https://stagekit.lumivoxx.com/privacy.html`, authorised domain `lumivoxx.com`.
+4. **Audience:** External. While in *Testing*, add your Google account(s) as test users. **Publish** the app when you're ready for everyone (`drive.file` is a non-sensitive scope, so no security review is needed; Google may verify the branding).
+5. **Data access → Add scopes:** `.../auth/drive.file`.
+6. **Clients → Create client → Web application.** Authorised JavaScript origins: `https://stagekit.lumivoxx.com` (add a preview URL too if you test there). No redirect URIs needed.
+7. Copy the client ID (`….apps.googleusercontent.com`) into `GOOGLE_CLIENT_ID` in `js/config.js` and push.
 
 ## Ads
 
