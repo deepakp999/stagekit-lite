@@ -187,3 +187,4 @@ a.btn, a.chip { text-decoration: none; display: inline-flex; align-items: center
 .lyrics .line.now { color: var(--text); background: #13221f; font-weight: 600; }
 .lyrics.editing .line { cursor: text; outline: 1px dashed var(--line); margin-bottom: 4px; color: var(--text); }
 .lyrics .empty { color: var(--muted); padding: 8px; }
+.sep-phone { margin: 0; flex-basis: 100%; font-size: .88rem; color: var(--muted); }
