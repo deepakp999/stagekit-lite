@@ -8,7 +8,11 @@ const MODELS = {
 };
 
 // Hugging Face repos whose files may be fetched through /hf/<org>/<repo>/resolve/<rev>/<file>.
-const HF_REPOS = new Set(["onnx-community/whisper-base", "onnx-community/whisper-small"]);
+const HF_REPOS = new Set([
+  "onnx-community/whisper-base",
+  "onnx-community/whisper-small",
+  "csukuangfj/sherpa-onnx-spleeter-2stems-int8",
+]);
 
 function hfUpstream(pathname) {
   const m = pathname.match(/^\/hf\/([\w.-]+\/[\w.-]+)\/resolve\/([\w.-]+)\/(.+)$/);

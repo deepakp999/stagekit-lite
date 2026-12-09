@@ -1,7 +1,17 @@
 // Stem separation from the page's side: decode at 44.1 kHz, run the worker, return WAV blobs.
-import { MODEL_URL, MODEL_CACHE } from "./config.js";
+import { MODEL_URL, MODEL_CACHE, SPLEETER } from "./config.js";
+import { isCached } from "./model-cache.js";
 
-export const STEM_ORDER = ["vocals", "drums", "bass", "other"];
+// "full" = HTDemucs 4 stems (desktop); "lite" = Spleeter vocals/music (phones, ~52 MB).
+const MODES = {
+  full: { worker: "./separate-worker.js", stems: ["vocals", "drums", "bass", "other"] },
+  lite: { worker: "./lite-separate-worker.js", stems: ["vocals", "music"] },
+};
+export const STEM_ORDER = MODES.full.stems;
+
+export async function isLiteModelCached() {
+  return (await isCached(SPLEETER.vocals, MODEL_CACHE)) && (await isCached(SPLEETER.accompaniment, MODEL_CACHE));
+}
 const SR = 44100;
 
 export async function isModelCached() {
@@ -35,7 +45,8 @@ async function decodeAt44k(blob) {
  * Separate a song. Returns { stems: [{ name, blob }], backend, seconds }.
  * onStatus receives the worker's status messages. Call job.cancel() to stop.
  */
-export function separate(blob, onStatus) {
+export function separate(blob, onStatus, mode = "full") {
+  const M = MODES[mode];
   let worker = null;
   let cancelled = false;
   const promise = (async () => {
@@ -44,7 +55,9 @@ export function separate(blob, onStatus) {
     if (cancelled) throw new Error("cancelled");
     onStatus({ phase: "decoded", duration });
 
-    worker = new Worker(new URL("./separate-worker.js", import.meta.url), { type: "module" });
+    worker = mode === "lite"
+      ? new Worker(new URL("./lite-separate-worker.js", import.meta.url), { type: "module" })
+      : new Worker(new URL("./separate-worker.js", import.meta.url), { type: "module" });
     const wavs = {};
     const result = await new Promise((resolve, reject) => {
       // If the browser kills the worker (usually out of memory) we never hear back: time out instead of hanging.
@@ -68,7 +81,7 @@ export function separate(blob, onStatus) {
     worker.terminate();
 
     onStatus({ phase: "saving" });
-    const stems = STEM_ORDER.map((name) => ({
+    const stems = M.stems.map((name) => ({
       name: name[0].toUpperCase() + name.slice(1),
       blob: wavs[name],
     }));

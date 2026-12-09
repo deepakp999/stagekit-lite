@@ -1,8 +1,8 @@
 import { Engine } from "./engine.js";
 import { saveSong, getSong, deleteSong, listSongs, storageEstimate } from "./store.js";
 import { initAds } from "./ads.js";
-import { separate, isModelCached, hasWebGPU } from "./separate.js";
-import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE } from "./config.js";
+import { separate, isModelCached, isLiteModelCached, hasWebGPU } from "./separate.js";
+import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER } from "./config.js";
 import { SR as CHORD_SR, chordName, keyName, keyUsesFlats } from "./chords.js";
 
 const $ = (s) => document.querySelector(s);
@@ -223,7 +223,13 @@ async function updateSepUI() {
     const phoneBlocked = IS_MOBILE && !sepPhoneOverride;
     $("#sepBtn").hidden = phoneBlocked;
     $("#sepPhone").hidden = !phoneBlocked;
-    $("#sepNote").hidden = phoneBlocked;
+    // On phones the light split is the main action.
+    $("#sepLiteBtn").className = phoneBlocked ? "btn primary" : "btn";
+    $("#sepDesc").innerHTML = phoneBlocked
+      ? "Separate the <b>vocals</b> from the <b>music</b> so you can sing along to the backing track or practise the vocal line. Runs on your device."
+      : "Separate this song into <b>Vocals</b>, <b>Drums</b>, <b>Bass</b> and <b>Other</b> so you can mute any part and play or sing along. Runs on your device.";
+    const liteCached = await isLiteModelCached();
+    $("#sepLiteBtn").textContent = `Vocals + music only (${liteCached ? "ready" : `~${SPLEETER.mb} MB`})`;
     const cached = await isModelCached();
     const speed = (await hasWebGPU()) ? "Usually 1–3 minutes on this browser." : "This browser has no GPU support, so it runs on the CPU and can take 10+ minutes. Chrome or Edge on a laptop is fastest.";
     $("#sepNote").textContent = (cached ? "AI model ready. " : `First time only: downloads the AI model (~${MODEL_SIZE_MB} MB). `) + speed
@@ -252,13 +258,13 @@ function sepStatus(m) {
   else if (m.phase === "saving") { title.textContent = "Saving stems…"; detail.textContent = "Writing 4 files to this browser — usually a few seconds"; bar.style.width = "99%"; }
 }
 
-async function startSeparation() {
+async function startSeparation(mode = "full") {
   if (!current || sepJob) return;
   const busy = busyWithOtherJob("stems");
   if (busy) return toast(busy);
-  if (!okOnThisDevice("Splitting into stems", (await isModelCached()) ? 0 : MODEL_SIZE_MB)) return;
+  if (mode === "full" && !okOnThisDevice("Splitting into 4 stems", (await isModelCached()) ? 0 : MODEL_SIZE_MB)) return;
   const song = current;
-  const job = separate(song.tracks[0].blob, sepStatus);
+  const job = separate(song.tracks[0].blob, sepStatus, mode);
   sepJob = { songId: song.id, title: song.title, job };
   updateSepUI();
   try {
@@ -790,7 +796,8 @@ $("#lyrModel").onchange = refreshModelOptions;
 $("#lyrCancel").onclick = cancelLyrics;
 $("#lyrEdit").onclick = toggleEditLyrics;
 $("#lyrRedo").onclick = redoLyrics;
-$("#sepBtn").onclick = startSeparation;
+$("#sepBtn").onclick = () => startSeparation("full");
+$("#sepLiteBtn").onclick = () => startSeparation("lite");
 $("#sepTryAnyway").onclick = () => { sepPhoneOverride = true; updateSepUI(); };
 $("#sepCancel").onclick = cancelSeparation;
 $("#unsplitBtn").onclick = restoreFullMix;
