@@ -172,7 +172,9 @@ const refreshRows = () => document.querySelectorAll(".track").forEach((r) => r._
 
 // ---------- heavy AI jobs: one at a time, and be honest on small devices ----------
 
-const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+  || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); // iPadOS reports as Mac
+let sepPhoneOverride = false;
 const LOW_MEMORY = IS_MOBILE || (navigator.deviceMemory && navigator.deviceMemory <= 4);
 
 function busyWithOtherJob(kind) {
@@ -195,6 +197,11 @@ async function updateSepUI() {
   $("#sepPanel").hidden = running || !single;
   $("#unsplit").hidden = running || !current?.original;
   if (single && !running) {
+    // Phones: the 180 MB model doesn't fit in a phone browser's memory, so don't offer it by default.
+    const phoneBlocked = IS_MOBILE && !sepPhoneOverride;
+    $("#sepBtn").hidden = phoneBlocked;
+    $("#sepPhone").hidden = !phoneBlocked;
+    $("#sepNote").hidden = phoneBlocked;
     const cached = await isModelCached();
     const speed = (await hasWebGPU()) ? "Usually 1–3 minutes on this browser." : "This browser has no GPU support, so it runs on the CPU and can take 10+ minutes. Chrome or Edge on a laptop is fastest.";
     $("#sepNote").textContent = (cached ? "AI model ready. " : `First time only: downloads the AI model (~${MODEL_SIZE_MB} MB). `) + speed
@@ -762,6 +769,7 @@ $("#lyrCancel").onclick = cancelLyrics;
 $("#lyrEdit").onclick = toggleEditLyrics;
 $("#lyrRedo").onclick = redoLyrics;
 $("#sepBtn").onclick = startSeparation;
+$("#sepTryAnyway").onclick = () => { sepPhoneOverride = true; updateSepUI(); };
 $("#sepCancel").onclick = cancelSeparation;
 $("#unsplitBtn").onclick = restoreFullMix;
 $("#helpBtn").onclick = () => $("#help").showModal();
