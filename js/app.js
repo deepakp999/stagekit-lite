@@ -1,5 +1,5 @@
 import { Engine } from "./engine.js";
-import { saveSong, getSong, deleteSong, listSongs, storageEstimate } from "./store.js";
+import { saveSong, getSong, deleteSong, listSongs } from "./store.js";
 import { initAds } from "./ads.js";
 import { separate, isModelCached, isLiteModelCached, hasWebGPU } from "./separate.js";
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER } from "./config.js";
@@ -47,9 +47,14 @@ async function renderLibrary() {
     };
     ul.appendChild(li);
   }
-  const est = await storageEstimate();
+  // Our own figures (the browser's estimate can lag for hours after deleting).
   const models = await modelCacheNames();
-  $("#storage").textContent = est && (songs.length || models.length) ? `${(est.usage / 1e6).toFixed(0)} MB stored in this browser` : "";
+  const songBytes = songs.reduce((n, s) => n + s.bytes, 0);
+  const modelBytes = await modelCacheBytes(models);
+  const mb = (b) => (b < 1e6 && b > 0 ? "<1" : (b / 1e6).toFixed(0)) + " MB";
+  $("#storage").textContent = songs.length || modelBytes
+    ? `Stored in this browser: songs ${mb(songBytes)} · AI models ${mb(modelBytes)}`
+    : "";
   $("#clearModels").hidden = !models.length || !!sepJob || !!lyrJob;
 }
 
@@ -64,6 +69,21 @@ async function modelCacheNames() {
     return out;
   } catch { return []; }
 }
+async function modelCacheBytes(names) {
+  let total = 0;
+  try {
+    for (const k of names) {
+      const c = await caches.open(k);
+      for (const req of await c.keys()) {
+        const res = await c.match(req);
+        const len = +res?.headers.get("Content-Length");
+        total += len > 0 ? len : (await res.blob()).size; // blob() of a cached file is disk-backed
+      }
+    }
+  } catch {}
+  return total;
+}
+
 async function clearModels() {
   if (sepJob || lyrJob) return toast("Wait for the current job to finish first.");
   if (!confirm("Remove the downloaded AI models (stems and lyrics)? Your songs, stems and lyrics stay. The models download again next time you use those features.")) return;
@@ -232,8 +252,11 @@ async function updateSepUI() {
     $("#sepLiteBtn").textContent = `Vocals + music only (${liteCached ? "ready" : `~${SPLEETER.mb} MB`})`;
     const cached = await isModelCached();
     const speed = (await hasWebGPU()) ? "Usually 1–3 minutes on this browser." : "This browser has no GPU support, so it runs on the CPU and can take 10+ minutes. Chrome or Edge on a laptop is fastest.";
-    $("#sepNote").textContent = (cached ? "AI model ready. " : `First time only: downloads the AI model (~${MODEL_SIZE_MB} MB). `) + speed
-      + (LOW_MEMORY ? " ⚠️ Needs 1–2 GB of free memory, so it may not work on phones." : "");
+    $("#sepNote").textContent = phoneBlocked
+      ? (liteCached ? "AI model ready. " : `First time only: downloads the AI model (~${SPLEETER.mb} MB). `) + "Usually about a minute for a 4-minute song."
+      : (cached ? "4-stem model ready. " : `4 stems: first time only, downloads the AI model (~${MODEL_SIZE_MB} MB). `) + speed
+        + (LOW_MEMORY ? " ⚠️ Needs 1–2 GB of free memory." : "")
+        + ` Vocals + music: ~${SPLEETER.mb} MB, about a minute, works on phones.`;
   }
 }
 

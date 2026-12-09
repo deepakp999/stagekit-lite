@@ -30,7 +30,10 @@ export const deleteSong = (id) => tx("readwrite", (s) => s.delete(id));
 export async function listSongs() {
   const all = (await tx("readonly", (s) => s.getAll())) || [];
   return all
-    .map(({ id, title, created, tracks }) => ({ id, title, created, trackCount: tracks.length }))
+    .map(({ id, title, created, tracks, original }) => ({
+      id, title, created, trackCount: tracks.length,
+      bytes: tracks.reduce((n, t) => n + (t.blob?.size || 0), 0) + (original?.blob?.size || 0),
+    }))
     .sort((a, b) => b.created - a.created);
 }
 

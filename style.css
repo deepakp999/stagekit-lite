@@ -143,7 +143,7 @@ body.page { display: block; }
 }
 
 /* ---------- stem separation ---------- */
-.sep { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 12px; padding: 14px; border: 1px solid var(--accent); border-radius: 10px; background: #13221f; }
+.sep { display: flex; flex-direction: column; gap: 12px; align-items: stretch; margin-top: 12px; padding: 14px; border: 1px solid var(--accent); border-radius: 10px; background: #13221f; }
 .sep.running { border-color: var(--line); background: #1c202a; }
 .sep-text { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 220px; }
 .pbar { height: 8px; background: #222734; border-radius: 999px; overflow: hidden; }
@@ -198,3 +198,7 @@ main > *, .card, .cards > *, .chordpanel, .lyricspanel, .sep-text, .tname { min-
 .chordstrip, .lyrics { max-width: 100%; }
 #title, #library .song span, .tlabel { overflow-wrap: anywhere; }
 html, body { overflow-x: hidden; }
+
+/* Split panel: text on top, buttons underneath in a row */
+.sep .sep-btns { flex-direction: row; flex-wrap: wrap; }
+.sep.running > .btn { align-self: flex-start; }
