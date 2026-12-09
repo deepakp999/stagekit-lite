@@ -32,4 +32,4 @@ export const SPLEETER = {
 };
 
 // Google Drive sync: paste the OAuth *Web client ID* from Google Cloud (not a secret). Empty = feature hidden.
-export const GOOGLE_CLIENT_ID = "";
+export const GOOGLE_CLIENT_ID = "349786562494-ks3pqds58eoo01fpdkuuodb66r6mho87.apps.googleusercontent.com";
