@@ -143,7 +143,7 @@ body.page { display: block; }
 }
 
 /* ---------- stem separation ---------- */
-.sep { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 12px; padding: 14px; border: 1px solid var(--accent); border-radius: 10px; background: #13221f; }
+.sep { display: flex; flex-direction: column; gap: 12px; align-items: stretch; margin-top: 12px; padding: 14px; border: 1px solid var(--accent); border-radius: 10px; background: #13221f; }
 .sep.running { border-color: var(--line); background: #1c202a; }
 .sep-text { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 220px; }
 .pbar { height: 8px; background: #222734; border-radius: 999px; overflow: hidden; }
@@ -203,3 +203,6 @@ html, body { overflow-x: hidden; }
 .pro-box { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px dashed var(--line); }
 .pro-tag { align-self: flex-start; font-size: .72rem; font-weight: 700; letter-spacing: .08em; color: #2b1a05; background: var(--warn); border-radius: 999px; padding: 2px 8px; }
 .pro-box .sep-btns { flex-direction: row; flex-wrap: wrap; }
+/* Split panel: text on top, buttons underneath in a row */
+.sep .sep-btns { flex-direction: row; flex-wrap: wrap; }
+.sep.running > .btn { align-self: flex-start; }
