@@ -505,6 +505,23 @@ function busyWithOtherJob(kind) {
   return null;
 }
 
+// Keep the screen (and so the device) awake while a long AI job runs, like a video player does.
+// The browser drops the lock when the tab is hidden, so re-take it whenever we're visible and busy.
+let wakeLock = null;
+async function syncWakeLock() {
+  const busy = !!(sepJob || lyrJob);
+  try {
+    if (busy && !wakeLock && document.visibilityState === "visible" && navigator.wakeLock) {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    } else if (!busy && wakeLock) {
+      await wakeLock.release(); wakeLock = null;
+    }
+  } catch { wakeLock = null; } // e.g. battery saver on; not critical
+}
+setInterval(syncWakeLock, 2000);
+document.addEventListener("visibilitychange", syncWakeLock);
+
 function okOnThisDevice(what, mb) {
   if (!LOW_MEMORY) return true;
   return confirm(`${what} needs ${mb ? `a ${mb} MB download and ` : ""}1–2 GB of free memory. ${IS_MOBILE ? "Phones" : "Devices with 4 GB of RAM or less"} often run out of memory and reload the page. A laptop or desktop with Chrome or Edge works best.\n\nTry anyway?`);
