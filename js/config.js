@@ -37,3 +37,11 @@ export const GOOGLE_CLIENT_ID = "349786562494-ks3pqds58eoo01fpdkuuodb66r6mho87.a
 // and the Cloud project number (the digits at the start of the client ID).
 export const GOOGLE_API_KEY = "AIzaSyB-36IJlvJb0Za0lUWGShHuvy-o2O4kcBo";
 export const GOOGLE_APP_ID = "349786562494";
+
+// Clean 2-stem separation: UVR-MDX-NET-Inst_HQ_3 by the Ultimate Vocal Remover team (MIT; please credit UVR).
+// Served from our origin by worker.js (fetched from UVR's official model repository on GitHub).
+const MDX_GITHUB = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_3.onnx";
+export const MDX = {
+  url: isLocal ? MDX_GITHUB : new URL("/models/uvr-mdx-net-inst-hq3.onnx", self.location.origin).href,
+  mb: 67,
+};

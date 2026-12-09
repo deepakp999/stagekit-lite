@@ -1,12 +1,17 @@
 // Stem separation from the page's side: decode at 44.1 kHz, run the worker, return WAV blobs.
-import { MODEL_URL, MODEL_CACHE, SPLEETER } from "./config.js";
+import { MODEL_URL, MODEL_CACHE, SPLEETER, MDX } from "./config.js";
 import { isCached } from "./model-cache.js";
 
 // "full" = HTDemucs 4 stems (desktop); "lite" = Spleeter vocals/music (phones, ~52 MB).
 const MODES = {
   full: { worker: "./separate-worker.js", stems: ["vocals", "drums", "bass", "other"] },
   lite: { worker: "./lite-separate-worker.js", stems: ["vocals", "music"] },
+  clean: { worker: "./mdx-worker.js", stems: ["vocals", "music"] },
 };
+
+export async function isCleanModelCached() {
+  return isCached(MDX.url, MODEL_CACHE);
+}
 export const STEM_ORDER = MODES.full.stems;
 
 export async function isLiteModelCached() {
@@ -57,7 +62,9 @@ export function separate(blob, onStatus, mode = "full") {
 
     worker = mode === "lite"
       ? new Worker(new URL("./lite-separate-worker.js", import.meta.url), { type: "module" })
-      : new Worker(new URL("./separate-worker.js", import.meta.url), { type: "module" });
+      : mode === "clean"
+        ? new Worker(new URL("./mdx-worker.js", import.meta.url), { type: "module" })
+        : new Worker(new URL("./separate-worker.js", import.meta.url), { type: "module" });
     const wavs = {};
     const result = await new Promise((resolve, reject) => {
       // If the browser kills the worker (usually out of memory) we never hear back: time out instead of hanging.

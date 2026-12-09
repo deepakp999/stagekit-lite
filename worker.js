@@ -5,6 +5,9 @@
 const MODELS = {
   "/models/htdemucs_embedded.onnx":
     "https://huggingface.co/timcsy/demucs-web-onnx/resolve/main/htdemucs_embedded.onnx",
+  // UVR-MDX-NET-Inst_HQ_3, Ultimate Vocal Remover team (MIT), from UVR's official model repository.
+  "/models/uvr-mdx-net-inst-hq3.onnx":
+    "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_3.onnx",
 };
 
 // Hugging Face repos whose files may be fetched through /hf/<org>/<repo>/resolve/<rev>/<file>.

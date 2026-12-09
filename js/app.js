@@ -3,8 +3,8 @@ import { saveSong, getSong, deleteSong, listSongs, clearSongs } from "./store.js
 import { makeZip, readZip } from "./zip.js";
 import * as drive from "./drive.js";
 import { initAds } from "./ads.js";
-import { separate, isModelCached, isLiteModelCached, hasWebGPU } from "./separate.js";
-import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER } from "./config.js";
+import { separate, isModelCached, isLiteModelCached, isCleanModelCached, hasWebGPU } from "./separate.js";
+import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER, MDX } from "./config.js";
 import { SR as CHORD_SR, chordName, keyName, keyUsesFlats } from "./chords.js";
 
 const $ = (s) => document.querySelector(s);
@@ -522,21 +522,24 @@ async function updateSepUI() {
     // Phones: the 180 MB model doesn't fit in a phone browser's memory, so don't offer it by default.
     const phoneBlocked = IS_MOBILE && !sepPhoneOverride;
     $("#sepBtn").hidden = phoneBlocked;
+    $("#sepCleanBtn").hidden = phoneBlocked;
     $("#sepPhone").hidden = !phoneBlocked;
     // On phones the light split is the main action.
     $("#sepLiteBtn").className = phoneBlocked ? "btn primary" : "btn";
     $("#sepDesc").innerHTML = phoneBlocked
       ? "Separate the <b>vocals</b> from the <b>music</b> so you can sing along to the backing track or practise the vocal line. Runs on your device."
-      : "Separate this song into <b>Vocals</b>, <b>Drums</b>, <b>Bass</b> and <b>Other</b> so you can mute any part and play or sing along. Runs on your device.";
+      : "Pick a split. <b>Clean</b> gives the best vocal and music quality, <b>4 stems</b> also separates drums and bass, <b>Quick</b> is fastest and works on phones. All run on your device — try more than one and keep what sounds best.";
     const liteCached = await isLiteModelCached();
-    $("#sepLiteBtn").textContent = `Vocals + music only (${liteCached ? "ready" : `~${SPLEETER.mb} MB`})`;
+    $("#sepLiteBtn").textContent = `Quick vocals + music (${liteCached ? "ready" : `~${SPLEETER.mb} MB`})`;
+    const cleanCached = await isCleanModelCached();
+    $("#sepCleanBtn").textContent = `Clean vocals + music (${cleanCached ? "ready" : `~${MDX.mb} MB`})`;
     const cached = await isModelCached();
     const speed = (await hasWebGPU()) ? "Usually 1–3 minutes on this browser." : "This browser has no GPU support, so it runs on the CPU and can take 10+ minutes. Chrome or Edge on a laptop is fastest.";
     $("#sepNote").textContent = phoneBlocked
       ? (liteCached ? "AI model ready. " : `First time only: downloads the AI model (~${SPLEETER.mb} MB). `) + "Usually about a minute for a 4-minute song."
       : (cached ? "4-stem model ready. " : `4 stems: first time only, downloads the AI model (~${MODEL_SIZE_MB} MB). `) + speed
         + (LOW_MEMORY ? " ⚠️ Needs 1–2 GB of free memory." : "")
-        + ` Vocals + music: ~${SPLEETER.mb} MB, about a minute, works on phones.`;
+        + ` Clean: ~${MDX.mb} MB, best quality, about as long as 4 stems. Quick: ~${SPLEETER.mb} MB, about a minute, works on phones.`;
   }
 }
 
@@ -558,13 +561,14 @@ function sepStatus(m) {
     detail.textContent = `Part ${m.currentSegment} of ${m.totalSegments} · ${m.backend === "webgpu" ? `using your GPU${m.gpuName ? ` (${m.gpuName})` : ""}` : "using your CPU"}${eta}`;
     bar.style.width = `${32 + Math.round(m.progress * 66)}%`;
   }
-  else if (m.phase === "saving") { title.textContent = "Saving stems…"; detail.textContent = "Writing 4 files to this browser — usually a few seconds"; bar.style.width = "99%"; }
+  else if (m.phase === "saving") { title.textContent = "Saving stems…"; detail.textContent = "Writing the stems to this browser — usually a few seconds"; bar.style.width = "99%"; }
 }
 
 async function startSeparation(mode = "full") {
   if (!current || sepJob) return;
   const busy = busyWithOtherJob("stems");
   if (busy) return toast(busy);
+  if (mode === "clean" && !okOnThisDevice("Clean vocals + music", (await isCleanModelCached()) ? 0 : MDX.mb)) return;
   if (mode === "full" && !okOnThisDevice("Splitting into 4 stems", (await isModelCached()) ? 0 : MODEL_SIZE_MB)) return;
   const song = current;
   const job = separate(song.tracks[0].blob, sepStatus, mode);
@@ -1103,6 +1107,7 @@ $("#lyrEdit").onclick = toggleEditLyrics;
 $("#lyrRedo").onclick = redoLyrics;
 $("#sepBtn").onclick = () => startSeparation("full");
 $("#sepLiteBtn").onclick = () => startSeparation("lite");
+$("#sepCleanBtn").onclick = () => startSeparation("clean");
 $("#sepTryAnyway").onclick = () => { sepPhoneOverride = true; updateSepUI(); };
 $("#sepCancel").onclick = cancelSeparation;
 $("#unsplitBtn").onclick = restoreFullMix;

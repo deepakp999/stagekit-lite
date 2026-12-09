@@ -204,8 +204,9 @@
             <span id="sepNote" class="muted small"></span>
           </div>
           <div class="sep-btns">
-            <button id="sepBtn" class="btn primary">Separate 4 stems</button>
-            <button id="sepLiteBtn" class="btn">Vocals + music only</button>
+            <button id="sepCleanBtn" class="btn primary" title="Best vocal / music quality (UVR MDX-Net)">Clean vocals + music</button>
+            <button id="sepBtn" class="btn">4 stems (vocals, drums, bass, other)</button>
+            <button id="sepLiteBtn" class="btn" title="Fastest, smallest download, works on phones">Quick vocals + music</button>
           </div>
           <p id="sepPhone" class="sep-phone" hidden>📱 The full 4-stem split (drums, bass…) needs a laptop or desktop; on phones the page runs out of memory. <button id="sepTryAnyway" class="linkbtn">Try it anyway</button></p>
         </div>
@@ -249,7 +250,7 @@
 
   <footer>
     <p>Everything is processed on your device. Only use music you have the right to use.</p>
-    <p class="small"><a href="privacy.html">Privacy</a> · Key/tempo: <a href="https://github.com/cutterbl/SoundTouchJS" rel="noopener">SoundTouchJS</a> · Stems: <a href="https://github.com/facebookresearch/demucs" rel="noopener">HTDemucs</a> via <a href="https://github.com/timcsy/demucs-web" rel="noopener">demucs-web</a>, <a href="https://github.com/deezer/spleeter" rel="noopener">Spleeter</a> via <a href="https://github.com/k2-fsa/sherpa-onnx" rel="noopener">sherpa-onnx</a> · Lyrics: <a href="https://github.com/openai/whisper" rel="noopener">Whisper</a> via <a href="https://github.com/huggingface/transformers.js" rel="noopener">Transformers.js</a> · <a href="https://github.com/deepakp999/stagekit-lite" rel="noopener">Source</a></p>
+    <p class="small"><a href="privacy.html">Privacy</a> · Key/tempo: <a href="https://github.com/cutterbl/SoundTouchJS" rel="noopener">SoundTouchJS</a> · Stems: <a href="https://github.com/facebookresearch/demucs" rel="noopener">HTDemucs</a> via <a href="https://github.com/timcsy/demucs-web" rel="noopener">demucs-web</a>, <a href="https://github.com/Anjok07/ultimatevocalremovergui" rel="noopener">UVR MDX-Net Inst HQ 3</a> by the Ultimate Vocal Remover team, <a href="https://github.com/deezer/spleeter" rel="noopener">Spleeter</a> via <a href="https://github.com/k2-fsa/sherpa-onnx" rel="noopener">sherpa-onnx</a> · Lyrics: <a href="https://github.com/openai/whisper" rel="noopener">Whisper</a> via <a href="https://github.com/huggingface/transformers.js" rel="noopener">Transformers.js</a> · <a href="https://github.com/deepakp999/stagekit-lite" rel="noopener">Source</a></p>
   </footer>
 
   <script type="module" src="js/app.js"></script>
