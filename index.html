@@ -23,12 +23,13 @@
     <aside>
       <label class="btn primary upload">
         + Add song
-        <input id="file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus" multiple hidden>
+        <input id="file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.zip,application/zip" multiple hidden>
       </label>
       <h2 class="side-h">Your songs</h2>
       <ul id="library"></ul>
       <p id="storage" class="muted small"></p>
       <button id="clearModels" class="linkbtn small" hidden>Remove downloaded AI models</button>
+      <button id="clearSongs" class="linkbtn small danger" hidden>Clear all songs</button>
       <div class="ad" data-slot="sidebar"></div>
     </aside>
 
@@ -36,11 +37,11 @@
       <!-- First screen -->
       <div id="empty">
         <label id="dropzone" class="dropzone" tabindex="0">
-          <input id="file2" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus" multiple hidden>
+          <input id="file2" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.zip,application/zip" multiple hidden>
           <div class="dz-icon" aria-hidden="true">🎵</div>
           <strong>Drop a song here</strong>
           <span><span class="pick-verb">or click to choose</span> · MP3, WAV, FLAC, M4A, OGG</span>
-          <span class="muted small">Have separate stems? Drop them all at once.</span>
+          <span class="muted small">Have separate stems? Drop them all at once. Saved a song from StageKit? Drop its <b>.stagekit.zip</b> to get everything back.</span>
         </label>
 
         <ol class="steps">
@@ -181,6 +182,7 @@
           <div class="chips">
             <button id="reset" class="chip">Reset key &amp; speed</button>
             <button id="export" class="chip strong">⬇ Download my version</button>
+            <button id="saveSong" class="chip" title="One file with the song, its stems, chords, lyrics and settings. Add it back any time.">💾 Save song + stems</button>
           </div>
         </div>
         <div id="tracks"></div>

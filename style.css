@@ -202,3 +202,7 @@ html, body { overflow-x: hidden; }
 /* Split panel: text on top, buttons underneath in a row */
 .sep .sep-btns { flex-direction: row; flex-wrap: wrap; }
 .sep.running > .btn { align-self: flex-start; }
+
+#clearModels, #clearSongs { display: block; margin: 4px 0; }
+#clearModels[hidden], #clearSongs[hidden] { display: none; }
+.linkbtn.danger { color: var(--warn); }

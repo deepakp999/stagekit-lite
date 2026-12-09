@@ -39,6 +39,7 @@ Split any song into vocals, drums, bass and other with an AI model that runs on 
 | **A–B loop** | Mark the start and end of a section and it repeats while you practise. It stays on the same part of the song when you change speed. |
 | **Mixer** | Volume, mute and solo for each track. All tracks stay sample-locked. |
 | **Download my version** | Exports exactly what you hear (key, speed, volumes, mutes) as a WAV file. |
+| **Save & restore** | **💾 Save song + stems** downloads one `.stagekit.zip` with the song, its stems, chords, lyrics and settings. Drop it back in any time (or on another device) to get everything back without re-splitting. It's a normal ZIP, so the stems can also be unzipped and used in any DAW. **Clear all songs** frees space, with a warning to save first. |
 | **Song library** | Songs and their settings are saved in your browser, so they're there next time. Rename or delete any time. |
 | **Works on phones** | Responsive layout for mobile and tablet. |
 
@@ -100,6 +101,7 @@ js/app.js               UI: library, player, mixer, loop, shortcuts
 js/engine.js            Audio engine: multitrack playback, key/tempo, WAV export
 js/stretch-worker.js    Web Worker: SoundTouch pitch/tempo rendering
 js/store.js             IndexedDB song library
+js/zip.js               Minimal stored-ZIP writer/reader on Blobs (save & restore songs)
 js/separate.js          Stem separation: decode at 44.1 kHz, run worker, build WAV stems
 js/separate-worker.js   Web Worker: model download/cache, ONNX Runtime (WebGPU/WASM), HTDemucs
 js/config.js            Model and ONNX Runtime URLs

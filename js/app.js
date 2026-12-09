@@ -1,5 +1,6 @@
 import { Engine } from "./engine.js";
-import { saveSong, getSong, deleteSong, listSongs } from "./store.js";
+import { saveSong, getSong, deleteSong, listSongs, clearSongs } from "./store.js";
+import { makeZip, readZip } from "./zip.js";
 import { initAds } from "./ads.js";
 import { separate, isModelCached, isLiteModelCached, hasWebGPU } from "./separate.js";
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER } from "./config.js";
@@ -56,6 +57,8 @@ async function renderLibrary() {
     ? `Stored in this browser: songs ${mb(songBytes)} · AI models ${mb(modelBytes)}`
     : "";
   $("#clearModels").hidden = !models.length || !!sepJob || !!lyrJob;
+  $("#clearSongs").hidden = !songs.length || !!sepJob || !!lyrJob;
+  $("#clearSongs").textContent = `Clear all songs (${songs.length})`;
 }
 
 // AI model downloads live in Cache Storage; songs live in IndexedDB. Removing models keeps songs.
@@ -93,9 +96,102 @@ async function clearModels() {
   if (current) updateSepUI();
 }
 
+// ---------- save / restore a song as one file ----------
+
+const EXT = { "audio/wav": "wav", "audio/x-wav": "wav", "audio/flac": "flac", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/ogg": "ogg", "audio/opus": "opus", "audio/webm": "webm", "audio/aac": "aac" };
+const MIME = Object.fromEntries(Object.entries(EXT).map(([m, e]) => [e, m]));
+const extOf = (t) => EXT[t.blob.type] || (t.blob.name || "").split(".").pop().toLowerCase() || "audio";
+const safeName = (s) => s.replace(/[\\/:*?"<>|#%&{}$!'@+`=]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "song";
+
+async function exportSong(song) {
+  const files = [], tracks = [];
+  song.tracks.forEach((t, i) => {
+    const file = `tracks/${String(i + 1).padStart(2, "0")} ${safeName(t.name)}.${extOf(t)}`;
+    files.push({ name: file, data: t.blob });
+    tracks.push({ name: t.name, file });
+  });
+  let original = null;
+  if (song.original) {
+    original = { name: song.original.name, file: `original.${extOf(song.original)}` };
+    files.push({ name: original.file, data: song.original.blob });
+  }
+  const manifest = {
+    format: "stagekit-song", version: 1, app: "StageKit Lite", saved: new Date().toISOString(),
+    title: song.title, created: song.created, settings: song.settings || {},
+    analysis: song.analysis || null, lyrics: song.lyrics || null, tracks, original,
+  };
+  return makeZip([{ name: "manifest.json", data: JSON.stringify(manifest, null, 2) }, ...files]);
+}
+
+async function saveCurrentSong() {
+  if (!current) return;
+  setBusy("Preparing your file…");
+  try {
+    const blob = await exportSong(current);
+    download(blob, `${safeName(current.title)}.stagekit.zip`);
+    toast(`Saved “${current.title}”. Drop this file into StageKit any time to get the song, stems and lyrics back.`);
+  } catch (e) {
+    console.error(e);
+    toast("Couldn't create the file. The song may be too large for this device's memory.");
+  } finally { setBusy(null); }
+}
+
+async function importSongFile(file) {
+  const files = await readZip(file);
+  if (!files["manifest.json"]) throw new Error("This .zip isn't a song saved by StageKit.");
+  const m = JSON.parse(await files["manifest.json"].text());
+  if (m.format !== "stagekit-song") throw new Error("This .zip isn't a song saved by StageKit.");
+  const asTrack = (t) => {
+    const data = files[t.file];
+    if (!data) throw new Error(`The saved file is missing ${t.file}.`);
+    return { name: t.name, blob: new Blob([data], { type: MIME[t.file.split(".").pop()] || "" }) };
+  };
+  const song = {
+    id: uid(), title: m.title || cleanName(file.name.replace(/\.stagekit\.zip$/i, "")), created: Date.now(),
+    tracks: m.tracks.map(asTrack),
+    settings: m.settings || { semitones: 0, tempo: 1, mix: {} },
+  };
+  if (m.original) song.original = asTrack(m.original);
+  if (m.analysis) song.analysis = m.analysis;
+  if (m.lyrics) song.lyrics = m.lyrics;
+  await saveSong(song);
+  return song;
+}
+
+async function clearAllSongs() {
+  const songs = await listSongs();
+  if (!songs.length) return;
+  if (!confirm(`Delete all ${songs.length} song${songs.length > 1 ? "s" : ""} from this browser, including their stems, chords and lyrics?\n\nThis can't be undone. To keep a song, open it and tap “💾 Save song + stems” first. You can drop that file back in later.`)) return;
+  engine.stop();
+  await clearSongs();
+  closeSong();
+  renderLibrary();
+  toast("All songs cleared.");
+}
+
 async function addFiles(files) {
-  files = [...files].filter((f) => f.type.startsWith("audio/") || AUDIO_RE.test(f.name));
-  if (!files.length) return toast("That doesn't look like an audio file. Try MP3, WAV, FLAC, M4A or OGG.");
+  files = [...files];
+  const isPackage = (f) => /\.zip$/i.test(f.name) || f.type === "application/zip" || f.type === "application/x-zip-compressed";
+  const packages = files.filter(isPackage);
+  if (packages.length) {
+    let last = null;
+    setBusy("Restoring saved song…");
+    try {
+      for (const f of packages) last = await importSongFile(f);
+    } catch (e) {
+      console.error(e);
+      toast(/storage|quota/i.test(`${e.name} ${e.message}`) ? "Your browser's storage is full. Delete a song and try again." : e.message);
+    } finally { setBusy(null); }
+    if (last) {
+      await renderLibrary();
+      await openSong(last.id);
+      toast(packages.length > 1 ? `Restored ${packages.length} songs.` : `Restored “${last.title}” with its stems.`);
+    }
+    files = files.filter((f) => !isPackage(f));
+    if (!files.length) return;
+  }
+  files = files.filter((f) => f.type.startsWith("audio/") || AUDIO_RE.test(f.name));
+  if (!files.length) return toast("That doesn't look like an audio file. Try MP3, WAV, FLAC, M4A or OGG, or a saved .stagekit.zip.");
   let title = cleanName(files[0].name);
   if (files.length > 1) title = prompt(`Adding ${files.length} stems as one song. What's it called?`, title) || "Untitled";
   const song = {
@@ -825,6 +921,8 @@ $("#sepTryAnyway").onclick = () => { sepPhoneOverride = true; updateSepUI(); };
 $("#sepCancel").onclick = cancelSeparation;
 $("#unsplitBtn").onclick = restoreFullMix;
 $("#clearModels").onclick = clearModels;
+$("#clearSongs").onclick = clearAllSongs;
+$("#saveSong").onclick = saveCurrentSong;
 if (matchMedia("(pointer: coarse)").matches) document.querySelectorAll(".pick-verb").forEach((e) => (e.textContent = "or tap to choose"));
 $("#helpBtn").onclick = () => $("#help").showModal();
 engine.onEnded = updateLabels;
