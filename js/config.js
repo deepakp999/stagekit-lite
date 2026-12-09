@@ -30,3 +30,6 @@ export const SPLEETER = {
   accompaniment: `${HF_HOST}${SPLEETER_REPO}/resolve/main/accompaniment.int8.onnx`,
   mb: 52,
 };
+
+// Google Drive sync: paste the OAuth *Web client ID* from Google Cloud (not a secret). Empty = feature hidden.
+export const GOOGLE_CLIENT_ID = "";

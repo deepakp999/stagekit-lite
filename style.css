@@ -206,3 +206,14 @@ html, body { overflow-x: hidden; }
 #clearModels, #clearSongs { display: block; margin: 4px 0; }
 #clearModels[hidden], #clearSongs[hidden] { display: none; }
 .linkbtn.danger { color: var(--warn); }
+
+/* ---------- Google Drive ---------- */
+.drive { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+#driveList { list-style: none; padding: 0; margin: 8px 0; max-height: 320px; overflow-y: auto; }
+#driveList li { display: flex; align-items: center; gap: 6px; border-radius: 8px; }
+#driveList li:hover { background: #222734; }
+#driveList .open { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: var(--text); padding: 8px; cursor: pointer; font: inherit; display: flex; flex-direction: column; }
+#driveList .open span { overflow-wrap: anywhere; }
+#driveList .open small { color: var(--muted); }
+#driveList .local { font-size: .75rem; color: var(--accent); padding-right: 8px; white-space: nowrap; }
+#library .cloud { color: var(--accent); font-size: .8em; }

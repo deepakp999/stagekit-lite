@@ -30,6 +30,14 @@
       <p id="storage" class="muted small"></p>
       <button id="clearModels" class="linkbtn small" hidden>Remove downloaded AI models</button>
       <button id="clearSongs" class="linkbtn small danger" hidden>Clear all songs</button>
+      <div id="driveBox" class="drive" hidden>
+        <h2 class="side-h">☁️ Google Drive</h2>
+        <p id="driveIntro" class="muted small">Keep split songs in your own Google Drive and open them on any device, e.g. split on your laptop, play on your phone at the gig.</p>
+        <button id="driveConnect" class="btn sm">Connect Google Drive</button>
+        <ul id="driveList"></ul>
+        <p id="driveStatus" class="muted small"></p>
+        <button id="driveDisconnect" class="linkbtn small" hidden>Disconnect Google Drive</button>
+      </div>
       <div class="ad" data-slot="sidebar"></div>
     </aside>
 
@@ -182,6 +190,7 @@
           <div class="chips">
             <button id="reset" class="chip">Reset key &amp; speed</button>
             <button id="export" class="chip strong">⬇ Download my version</button>
+            <button id="driveSave" class="chip" hidden title="Save this song with its stems, chords and lyrics to your Google Drive">☁️ Save to Drive</button>
             <button id="saveSong" class="chip" title="One file with the song, its stems, chords, lyrics and settings. Add it back any time.">💾 Save song + stems</button>
           </div>
         </div>

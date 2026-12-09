@@ -1,6 +1,7 @@
 import { Engine } from "./engine.js";
 import { saveSong, getSong, deleteSong, listSongs, clearSongs } from "./store.js";
 import { makeZip, readZip } from "./zip.js";
+import * as drive from "./drive.js";
 import { initAds } from "./ads.js";
 import { separate, isModelCached, isLiteModelCached, hasWebGPU } from "./separate.js";
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER } from "./config.js";
@@ -39,9 +40,12 @@ async function renderLibrary() {
     li.innerHTML = `<button class="song"><span></span><small>${s.trackCount > 1 ? s.trackCount + " stems" : "Full mix"}</small></button>
                     <button class="del" title="Delete from this browser" aria-label="Delete">✕</button>`;
     li.querySelector("span").textContent = s.title;
+    if (s.driveId) li.querySelector("small").insertAdjacentHTML("beforeend", ` · <span class="cloud" title="Also saved in your Google Drive">☁️ in Drive</span>`);
     li.querySelector(".song").onclick = () => openSong(s.id);
     li.querySelector(".del").onclick = async () => {
-      if (!confirm(`Delete “${s.title}” from this browser? This can't be undone.`)) return;
+      if (!confirm(s.driveId
+        ? `Remove “${s.title}” from this browser? It stays in your Google Drive, so you can open it again any time.`
+        : `Delete “${s.title}” from this browser? This can't be undone.`)) return;
       await deleteSong(s.id);
       if (current?.id === s.id) closeSong();
       renderLibrary();
@@ -59,6 +63,7 @@ async function renderLibrary() {
   $("#clearModels").hidden = !models.length || !!sepJob || !!lyrJob;
   $("#clearSongs").hidden = !songs.length || !!sepJob || !!lyrJob;
   $("#clearSongs").textContent = `Clear all songs (${songs.length})`;
+  renderDrive();
 }
 
 // AI model downloads live in Cache Storage; songs live in IndexedDB. Removing models keeps songs.
@@ -156,6 +161,127 @@ async function importSongFile(file) {
   if (m.lyrics) song.lyrics = m.lyrics;
   await saveSong(song);
   return song;
+}
+
+// ---------- Google Drive ----------
+
+let driveFiles = null; // last listing, or null when not loaded
+const fmtMB = (b) => `${Math.max(1, Math.round((+b || 0) / 1e6))} MB`;
+const fmtDate = (s) => new Date(s).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+let driveRenderSeq = 0;
+async function renderDrive() {
+  const seq = ++driveRenderSeq; // a newer render supersedes this one (avoids duplicate rows)
+  const box = $("#driveBox");
+  box.hidden = !drive.driveAvailable();
+  if (box.hidden) return;
+  const connected = drive.driveConnected();
+  $("#driveConnect").hidden = connected;
+  $("#driveIntro").hidden = connected;
+  $("#driveDisconnect").hidden = !connected;
+  $("#driveSave").hidden = !current;
+  const ul = $("#driveList");
+  if (!connected || !driveFiles) { ul.innerHTML = ""; return; }
+  if (!driveFiles.length) {
+    ul.innerHTML = "";
+    $("#driveStatus").textContent = "No songs in your Drive yet. Open a song and tap ☁️ Save to Drive.";
+    return;
+  }
+  $("#driveStatus").textContent = "";
+  const local = await listSongs();
+  if (seq !== driveRenderSeq) return;
+  const frag = document.createDocumentFragment();
+  for (const f of driveFiles) {
+    const here = local.find((s) => s.driveId === f.id);
+    const li = document.createElement("li");
+    li.innerHTML = `<button class="open"><span></span><small></small></button>`;
+    li.querySelector("span").textContent = f.appProperties?.stagekitTitle || f.name.replace(/\.stagekit\.zip$/i, "");
+    li.querySelector("small").textContent = `${fmtMB(f.size)} · ${fmtDate(f.modifiedTime)}`;
+    if (here) li.insertAdjacentHTML("beforeend", `<span class="local">on this device</span>`);
+    li.querySelector(".open").onclick = () => openFromDrive(f, here);
+    frag.appendChild(li);
+  }
+  ul.replaceChildren(frag);
+}
+
+async function refreshDrive() {
+  try {
+    $("#driveStatus").textContent = "Loading your Drive songs…";
+    driveFiles = await drive.listSongs();
+  } catch (e) {
+    console.error(e);
+    driveFiles = null;
+    $("#driveStatus").textContent = e.message;
+  }
+  renderDrive();
+}
+
+async function connectDrive() {
+  try {
+    await drive.connect();
+    await refreshDrive();
+  } catch (e) {
+    console.error(e);
+    toast(e.message);
+  }
+  renderDrive();
+}
+
+async function openFromDrive(file, here) {
+  if (here) return openSong(here.id);
+  setBusy("Downloading from Google Drive… 0%");
+  try {
+    const blob = await drive.downloadSong(file, (p) => setBusy(`Downloading from Google Drive… ${Math.round(p * 100)}%`));
+    setBusy("Opening…");
+    const song = await importSongFile(blob);
+    song.driveId = file.id;
+    await saveSong(song);
+    await renderLibrary();
+    await openSong(song.id);
+    toast(`Opened “${song.title}” from Drive. When you're done, tap ✕ in Your songs to free space. It stays in Drive.`);
+  } catch (e) {
+    console.error(e);
+    toast(/storage|quota/i.test(`${e.name} ${e.message}`) ? "Your browser's storage is full. Remove a song (✕) and try again." : e.message);
+  } finally {
+    setBusy(null);
+    renderDrive();
+  }
+}
+
+async function saveToDrive() {
+  if (!current) return;
+  const song = current;
+  setBusy("Preparing…");
+  try {
+    if (!drive.driveConnected()) await drive.connect();
+    const blob = await exportSong(song);
+    const name = `${safeName(song.title)}.stagekit.zip`;
+    const progress = (p) => setBusy(`Saving to Google Drive… ${Math.round(p * 100)}%`);
+    let id;
+    try {
+      id = await drive.uploadSong(blob, name, song.title, song.driveId, progress);
+    } catch (e) {
+      if (!song.driveId) throw e;
+      id = await drive.uploadSong(blob, name, song.title, null, progress); // the old Drive copy was deleted: save a new one
+    }
+    song.driveId = id;
+    await saveSong(song);
+    await renderLibrary();
+    await refreshDrive();
+    toast(`Saved “${song.title}” to Google Drive (StageKit folder). Open it on any device from ☁️ Google Drive. You can now remove it from this browser with ✕.`);
+  } catch (e) {
+    console.error(e);
+    toast(e.message);
+  } finally {
+    setBusy(null);
+  }
+}
+
+function disconnectDrive() {
+  drive.disconnect();
+  driveFiles = null;
+  $("#driveStatus").textContent = "";
+  renderDrive();
 }
 
 async function clearAllSongs() {
@@ -923,6 +1049,9 @@ $("#unsplitBtn").onclick = restoreFullMix;
 $("#clearModels").onclick = clearModels;
 $("#clearSongs").onclick = clearAllSongs;
 $("#saveSong").onclick = saveCurrentSong;
+$("#driveConnect").onclick = connectDrive;
+$("#driveDisconnect").onclick = disconnectDrive;
+$("#driveSave").onclick = saveToDrive;
 if (matchMedia("(pointer: coarse)").matches) document.querySelectorAll(".pick-verb").forEach((e) => (e.textContent = "or tap to choose"));
 $("#helpBtn").onclick = () => $("#help").showModal();
 engine.onEnded = updateLabels;
