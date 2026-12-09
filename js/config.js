@@ -35,5 +35,5 @@ export const SPLEETER = {
 export const GOOGLE_CLIENT_ID = "349786562494-ks3pqds58eoo01fpdkuuodb66r6mho87.apps.googleusercontent.com";
 // Google Picker (choose your own Drive files): browser API key restricted to the Picker API + this site,
 // and the Cloud project number (the digits at the start of the client ID).
-export const GOOGLE_API_KEY = "";
+export const GOOGLE_API_KEY = "AIzaSyB-36IJlvJb0Za0lUWGShHuvy-o2O4kcBo";
 export const GOOGLE_APP_ID = "349786562494";
