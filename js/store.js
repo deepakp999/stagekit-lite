@@ -26,6 +26,7 @@ async function tx(mode, fn) {
 export const saveSong = (song) => tx("readwrite", (s) => s.put(song));
 export const getSong = (id) => tx("readonly", (s) => s.get(id));
 export const deleteSong = (id) => tx("readwrite", (s) => s.delete(id));
+export const clearSongs = () => tx("readwrite", (s) => s.clear());
 
 export async function listSongs() {
   const all = (await tx("readonly", (s) => s.getAll())) || [];
