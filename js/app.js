@@ -128,8 +128,26 @@ async function exportSong(song) {
   return makeZip([{ name: "manifest.json", data: JSON.stringify(manifest, null, 2) }, ...files]);
 }
 
+// "Save to Google Drive instead of Downloads" (remembered; only when Drive is connected).
+function savesToDrive() { return savesToDrive.pref && drive.driveAvailable() && (drive.driveConnected() || drive.wasConnected()); }
+try { savesToDrive.pref = localStorage.getItem("skl-drive-default") === "1"; } catch { savesToDrive.pref = false; }
+
+function updateSaveLabels() {
+  const d = savesToDrive();
+  $("#export").textContent = d ? "☁️ Save my version to Drive" : "⬇ Download my version";
+  $("#saveSong").textContent = d ? "☁️ Save song + stems to Drive" : "💾 Save song + stems";
+}
+
+// Put a finished file in Drive (StageKit folder) or the Downloads folder, depending on the setting.
+async function deliver(blob, name, mime) {
+  if (!savesToDrive()) return download(blob, name);
+  await drive.uploadFile(blob, name, mime, {}, (p) => setBusy(`Saving to Google Drive… ${Math.round(p * 100)}%`));
+  toast(`Saved “${name}” to your Google Drive (StageKit folder).`);
+}
+
 async function saveCurrentSong() {
   if (!current) return;
+  if (savesToDrive()) return saveToDrive(); // keeps the Drive link so re-saving updates the same file
   setBusy("Preparing your file…");
   try {
     const blob = await exportSong(current);
@@ -180,7 +198,10 @@ async function renderDrive() {
   $("#driveIntro").hidden = connected;
   $("#driveDisconnect").hidden = !connected;
   $("#drivePick").hidden = !connected || !drive.pickerAvailable();
-  $("#driveSave").hidden = !current;
+  $("#driveDefaultRow").hidden = !connected;
+  $("#driveDefault").checked = savesToDrive.pref;
+  updateSaveLabels();
+  $("#driveSave").hidden = !current || savesToDrive();
   const ul = $("#driveList");
   if (!connected || !driveFiles) { ul.innerHTML = ""; return; }
   if (!driveFiles.length) {
@@ -1097,15 +1118,24 @@ $("#helpBtn").onclick = () => $("#help").showModal();
 engine.onEnded = updateLabels;
 
 $("#export").onclick = async () => {
-  setBusy("Preparing your download…");
+  try {
+    // Sign in first, while we're still inside the tap (Google's popup needs it).
+    if (savesToDrive() && !drive.driveConnected()) await drive.connect();
+  } catch (e) { return toast(e.message); }
+  setBusy("Preparing your version…");
   try {
     const blob = await engine.exportMix();
     const tag = [engine.semitones ? `${engine.semitones > 0 ? "+" : ""}${engine.semitones} key` : "", engine.tempo !== 1 ? `${Math.round(engine.tempo * 100)}% speed` : ""].filter(Boolean).join(", ");
-    download(blob, `${current.title}${tag ? " (" + tag + ")" : ""}.wav`);
+    await deliver(blob, `${safeName(current.title)}${tag ? " (" + tag + ")" : ""}.wav`, "audio/wav");
   } catch (e) {
     console.error(e);
-    toast("Download failed — the song may be too long for this device's memory.");
+    toast(savesToDrive() ? e.message : "Download failed — the song may be too long for this device's memory.");
   } finally { setBusy(null); }
+};
+$("#driveDefault").onchange = (e) => {
+  savesToDrive.pref = e.target.checked;
+  try { localStorage.setItem("skl-drive-default", e.target.checked ? "1" : "0"); } catch {}
+  renderDrive();
 };
 
 document.addEventListener("keydown", (e) => {

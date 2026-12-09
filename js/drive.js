@@ -94,14 +94,19 @@ export async function listSongs() {
 }
 
 /** Upload (or replace, when fileId is given) a song file. Resumable upload with progress. */
-export async function uploadSong(blob, name, title, fileId, onProgress) {
+export function uploadSong(blob, name, title, fileId, onProgress) {
+  return uploadFile(blob, name, MIME_ZIP, { fileId, appProperties: { stagekitTitle: title.slice(0, 100) } }, onProgress);
+}
+
+/** Upload any file into the StageKit folder (or replace fileId). Returns the Drive file id. */
+export async function uploadFile(blob, name, mime, { fileId = null, appProperties } = {}, onProgress) {
   const parent = await ensureFolder();
   const meta = fileId
-    ? { name, appProperties: { stagekitTitle: title.slice(0, 100) } }
-    : { name, parents: [parent], mimeType: MIME_ZIP, appProperties: { stagekitTitle: title.slice(0, 100) } };
+    ? { name, ...(appProperties ? { appProperties } : {}) }
+    : { name, parents: [parent], mimeType: mime, ...(appProperties ? { appProperties } : {}) };
   const start = await api(`${UPLOAD}/files${fileId ? `/${fileId}` : ""}?uploadType=resumable&fields=id`, {
     method: fileId ? "PATCH" : "POST",
-    headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": MIME_ZIP, "X-Upload-Content-Length": String(blob.size) },
+    headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": mime, "X-Upload-Content-Length": String(blob.size) },
     body: JSON.stringify(meta),
   });
   const session = start.headers.get("Location");
@@ -109,7 +114,7 @@ export async function uploadSong(blob, name, title, fileId, onProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", session);
-    xhr.setRequestHeader("Content-Type", MIME_ZIP);
+    xhr.setRequestHeader("Content-Type", mime);
     xhr.upload.onprogress = (e) => onProgress?.(e.loaded / (e.total || blob.size));
     xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve(JSON.parse(xhr.responseText).id) : reject(new Error(`Upload failed (${xhr.status})`)));
     xhr.onerror = () => reject(new Error("Upload failed. Check your connection."));
