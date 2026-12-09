@@ -4,3 +4,4 @@ wrangler.jsonc
 .assetsignore
 worker.js
 node_modules
+pro/

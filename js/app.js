@@ -3,6 +3,7 @@ import { saveSong, getSong, deleteSong, listSongs, clearSongs } from "./store.js
 import { makeZip, readZip } from "./zip.js";
 import * as drive from "./drive.js";
 import { initAds } from "./ads.js";
+import { proConfig, setupProFromUrl, proSeparate } from "./pro.js";
 import { separate, isModelCached, isLiteModelCached, isCleanModelCached, hasWebGPU } from "./separate.js";
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER, MDX } from "./config.js";
 import { SR as CHORD_SR, chordName, keyName, keyUsesFlats } from "./chords.js";
@@ -546,6 +547,7 @@ async function updateSepUI() {
     $("#sepDesc").innerHTML = phoneBlocked
       ? "Separate the <b>vocals</b> from the <b>music</b> so you can sing along to the backing track or practise the vocal line. Runs on your device."
       : "Pick a split. <b>Clean</b> gives the best vocal and music quality, <b>4 stems</b> also separates drums and bass, <b>Quick</b> is fastest and works on phones. All run on your device — try more than one and keep what sounds best.";
+    $("#proBox").hidden = !proConfig();
     const liteCached = await isLiteModelCached();
     $("#sepLiteBtn").textContent = `Quick vocals + music (${liteCached ? "ready" : `~${SPLEETER.mb} MB`})`;
     const cleanCached = await isCleanModelCached();
@@ -562,6 +564,24 @@ async function updateSepUI() {
 
 function sepStatus(m) {
   const title = $("#sepTitle"), detail = $("#sepDetail"), bar = $("#sepBar");
+  if (m.phase === "upload") {
+    title.textContent = "Pro: uploading the song…";
+    detail.textContent = `${(m.loaded / 1e6).toFixed(1)} of ${(m.total / 1e6).toFixed(1)} MB`;
+    bar.style.width = `${Math.round((m.loaded / (m.total || 1)) * 20)}%`;
+    return;
+  }
+  if (m.phase === "gpu") {
+    title.textContent = "Pro: separating on the GPU…";
+    detail.textContent = "Usually under a minute. The first song after a quiet spell takes ~30 s longer while the server wakes up.";
+    bar.style.width = "40%";
+    return;
+  }
+  if (m.phase === "download") {
+    title.textContent = "Pro: downloading your stems…";
+    detail.textContent = m.total ? `${(m.loaded / 1e6).toFixed(0)} of ${(m.total / 1e6).toFixed(0)} MB` : `${(m.loaded / 1e6).toFixed(0)} MB`;
+    bar.style.width = `${80 + Math.round((m.total ? m.loaded / m.total : 0.5) * 18)}%`;
+    return;
+  }
   const name = sepJob?.title ? `“${sepJob.title}”` : "song";
   if (m.phase === "decode") { title.textContent = `Preparing ${name}…`; detail.textContent = "Reading the audio"; bar.style.width = "2%"; }
   else if (m.phase === "init") { title.textContent = "Loading the AI engine…"; detail.textContent = ""; }
@@ -588,11 +608,16 @@ async function startSeparation(mode = "full") {
   if (mode === "clean" && !okOnThisDevice("Clean vocals + music", (await isCleanModelCached()) ? 0 : MDX.mb)) return;
   if (mode === "full" && !okOnThisDevice("Splitting into 4 stems", (await isModelCached()) ? 0 : MODEL_SIZE_MB)) return;
   const song = current;
-  const job = separate(song.tracks[0].blob, sepStatus, mode);
+  const job = mode.startsWith("pro")
+    ? proSeparate(song.tracks[0].blob, mode === "pro6" ? "6stems" : "4stems", sepStatus)
+    : separate(song.tracks[0].blob, sepStatus, mode);
   sepJob = { songId: song.id, title: song.title, job };
   updateSepUI();
   try {
-    const { stems, backend, seconds } = await job.promise;
+    const res = await job.promise;
+    const stems = res.stems;
+    const backend = res.backend || "pro";
+    const seconds = res.seconds ?? res.meta?.total_seconds ?? 0;
     const fresh = await getSong(song.id);
     if (!fresh) return; // deleted meanwhile
     fresh.original = fresh.tracks[0];
@@ -601,7 +626,9 @@ async function startSeparation(mode = "full") {
     fresh.settings = { ...(fresh.settings || {}), mix: {} };
     await saveSong(fresh);
     sepJob = null;
-    toast(`Done in ${Math.round(seconds)} s${backend === "webgpu" ? " (GPU)" : ""}. Mute or solo any stem below.`);
+    toast(backend === "pro"
+      ? `Pro stems ready (${stems.length}). The GPU took ${Math.round(seconds)} s. Mute or solo any stem below.`
+      : `Done in ${Math.round(seconds)} s${backend === "webgpu" ? " (GPU)" : ""}. Mute or solo any stem below.`);
     if (current?.id === song.id) await openSong(song.id); else renderLibrary();
   } catch (e) {
     const wasCancelled = e.message === "cancelled" || !sepJob;
@@ -614,14 +641,15 @@ async function startSeparation(mode = "full") {
         session: "Couldn't start the AI model in this browser. Try the latest Chrome or Edge.",
         separate: "Separation stopped partway. This device may not have enough memory; try a shorter song.",
       }[e.step];
-      const msg = /quota|abort|storage/i.test(`${e.name} ${e.message}`)
+      const msg = mode.startsWith("pro") && !/quota|storage/i.test(`${e.name} ${e.message}`) ? `Pro: ${e.message}`
+        : /quota|abort|storage/i.test(`${e.name} ${e.message}`)
         ? "The stems were made but your browser has no room to save them. Delete a song or two (or free up disk space) and try again."
         : e.step === "timeout"
         ? "The separation stopped responding. Try again (the second run starts faster), close other heavy tabs, or use “Vocals + music only”."
         : /memory|allocat|OOM/i.test(e.message)
         ? `Not enough memory to separate this song on this device. Try a shorter song${IS_MOBILE ? " or a laptop" : ", close other heavy tabs"}, or use “Vocals + music only”.`
         : why || "Separation failed in this browser. Try the latest Chrome or Edge.";
-      toast(`${msg} (Details: ${e.message.slice(0, 160)})`);
+      toast(mode.startsWith("pro") ? msg : `${msg} (Details: ${e.message.slice(0, 160)})`);
     }
   } finally {
     updateSepUI();
@@ -1125,6 +1153,9 @@ $("#lyrRedo").onclick = redoLyrics;
 $("#sepBtn").onclick = () => startSeparation("full");
 $("#sepLiteBtn").onclick = () => startSeparation("lite");
 $("#sepCleanBtn").onclick = () => startSeparation("clean");
+$("#pro4Btn").onclick = () => startSeparation("pro4");
+$("#pro6Btn").onclick = () => startSeparation("pro6");
+if (setupProFromUrl()) toast(proConfig() ? "Pro (beta) is on for this device." : "Pro turned off for this device.");
 $("#sepTryAnyway").onclick = () => { sepPhoneOverride = true; updateSepUI(); };
 $("#sepCancel").onclick = cancelSeparation;
 $("#unsplitBtn").onclick = restoreFullMix;
