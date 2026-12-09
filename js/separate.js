@@ -26,7 +26,7 @@ export async function isModelCached() {
 let gpuCheck = null;
 export function hasWebGPU() {
   gpuCheck ??= (async () => {
-    try { return !!(navigator.gpu && (await navigator.gpu.requestAdapter())); } catch { return false; }
+    try { return !!(navigator.gpu && (await navigator.gpu.requestAdapter({ powerPreference: "high-performance" }))); } catch { return false; }
   })();
   return gpuCheck;
 }

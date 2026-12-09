@@ -12,7 +12,7 @@ let asr = null, asrKey = "", backend = "wasm";
 
 async function gpuInfo() {
   try {
-    const a = navigator.gpu && (await navigator.gpu.requestAdapter());
+    const a = navigator.gpu && (await navigator.gpu.requestAdapter({ powerPreference: "high-performance" }));
     return a ? { gpu: true, f16: a.features.has("shader-f16") } : { gpu: false };
   } catch { return { gpu: false }; }
 }

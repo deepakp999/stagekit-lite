@@ -76,10 +76,17 @@ async function createSession(ort, bytes) {
   const opts = { graphOptimizationLevel: "basic" };
   if ("gpu" in navigator) {
     try {
-      const adapter = await navigator.gpu.requestAdapter();
+      const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
       if (adapter) {
+        let gpuName = "";
+        try {
+          const info = adapter.info || (await adapter.requestAdapterInfo?.());
+          gpuName = (info?.description || info?.device || "").replace(/\(TM\)|\(R\)/g, "").trim();
+        } catch {}
+        // Pass the adapter we picked (the high-performance one) to ONNX Runtime where supported.
+        try { ort.env.webgpu.adapter = adapter; } catch {}
         const session = await ort.InferenceSession.create(bytes, { ...opts, executionProviders: ["webgpu"] });
-        return { session, backend: "webgpu" };
+        return { session, backend: "webgpu", gpuName };
       }
     } catch (e) {
       console.warn("WebGPU unavailable, using CPU:", e);
@@ -98,6 +105,8 @@ self.onmessage = async (e) => {
     step = "engine";
     const ort = await import(ORT_URL);
     ort.env.wasm.wasmPaths = ORT_WASM_BASE;
+    // Laptops with two GPUs: ask for the stronger (discrete) one, not the built-in one.
+    try { ort.env.webgpu.powerPreference = "high-performance"; } catch {}
     // Multi-threading needs cross-origin isolation, which would block ads; use what's available.
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 
@@ -105,7 +114,7 @@ self.onmessage = async (e) => {
     let bytes = await loadModelBytes();
     post({ type: "status", phase: "prepare" });
     step = "session";
-    const { session, backend } = await createSession(ort, bytes);
+    const { session, backend, gpuName } = await createSession(ort, bytes);
     bytes = null; // the engine has its own copy now
 
     step = "separate";
@@ -115,7 +124,7 @@ self.onmessage = async (e) => {
       onProgress: ({ progress, currentSegment, totalSegments }) => {
         const elapsed = (performance.now() - started) / 1000;
         const eta = progress > 0 ? elapsed / progress - elapsed : null;
-        post({ type: "status", phase: "separate", backend, progress, currentSegment, totalSegments, eta });
+        post({ type: "status", phase: "separate", backend, gpuName, progress, currentSegment, totalSegments, eta });
       },
     });
     proc.session = session;

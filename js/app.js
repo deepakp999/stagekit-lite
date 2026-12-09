@@ -555,7 +555,7 @@ function sepStatus(m) {
   else if (m.phase === "separate") {
     title.textContent = `Separating ${name}… ${Math.round(m.progress * 100)}%`;
     const eta = m.eta != null && m.currentSegment > 1 ? ` · about ${m.eta > 90 ? Math.round(m.eta / 60) + " min" : Math.max(5, Math.round(m.eta / 5) * 5) + " s"} left` : "";
-    detail.textContent = `Part ${m.currentSegment} of ${m.totalSegments} · ${m.backend === "webgpu" ? "using your GPU" : "using your CPU"}${eta}`;
+    detail.textContent = `Part ${m.currentSegment} of ${m.totalSegments} · ${m.backend === "webgpu" ? `using your GPU${m.gpuName ? ` (${m.gpuName})` : ""}` : "using your CPU"}${eta}`;
     bar.style.width = `${32 + Math.round(m.progress * 66)}%`;
   }
   else if (m.phase === "saving") { title.textContent = "Saving stems…"; detail.textContent = "Writing 4 files to this browser — usually a few seconds"; bar.style.width = "99%"; }
@@ -779,7 +779,7 @@ let whisperDevice = null;
 async function getWhisperDevice() {
   if (whisperDevice) return whisperDevice;
   try {
-    const a = navigator.gpu && (await navigator.gpu.requestAdapter());
+    const a = navigator.gpu && (await navigator.gpu.requestAdapter({ powerPreference: "high-performance" }));
     whisperDevice = a ? (a.features.has("shader-f16") ? "gpu16" : "gpu") : "cpu";
   } catch { whisperDevice = "cpu"; }
   return whisperDevice;
