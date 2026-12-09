@@ -64,12 +64,19 @@ export function separate(blob, onStatus, mode = "full") {
       let timer = null;
       const alive = (ms) => {
         clearTimeout(timer);
-        timer = setTimeout(() => reject(new Error("The separation stopped responding — the browser probably ran out of memory.")), ms);
+        timer = setTimeout(() => {
+          const err = new Error(`The separation stopped responding for ${Math.round(ms / 60000)} min during the “${lastPhase}” step.`);
+          err.step = "timeout";
+          reject(err);
+        }, ms);
       };
+      let lastPhase = "start";
       alive(600_000); // model download on slow connections
       worker.onmessage = (e) => {
         const m = e.data;
-        alive(m.phase === "model" ? 600_000 : 300_000);
+        if (m.phase) lastPhase = m.phase;
+        // Starting the GPU engine can take several minutes the first time (it compiles for your graphics chip).
+        alive(m.phase === "model" || m.phase === "prepare" || m.phase === "init" ? 1_200_000 : 300_000);
         if (m.type === "status") onStatus(m);
         else if (m.type === "stem") wavs[m.name] = new Blob([m.wav], { type: "audio/wav" });
         else if (m.type === "done") { clearTimeout(timer); resolve(m); }

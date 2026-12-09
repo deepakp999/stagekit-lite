@@ -574,8 +574,10 @@ async function startSeparation(mode = "full") {
       }[e.step];
       const msg = /quota|abort|storage/i.test(`${e.name} ${e.message}`)
         ? "The stems were made but your browser has no room to save them. Delete a song or two (or free up disk space) and try again."
+        : e.step === "timeout"
+        ? "The separation stopped responding. Try again (the second run starts faster), close other heavy tabs, or use “Vocals + music only”."
         : /memory|allocat|OOM/i.test(e.message)
-        ? "Not enough memory to separate this song on this device. Try a shorter song or a laptop."
+        ? `Not enough memory to separate this song on this device. Try a shorter song${IS_MOBILE ? " or a laptop" : ", close other heavy tabs"}, or use “Vocals + music only”.`
         : why || "Separation failed in this browser. Try the latest Chrome or Edge.";
       toast(`${msg} (Details: ${e.message.slice(0, 160)})`);
     }
