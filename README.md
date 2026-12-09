@@ -40,7 +40,7 @@ Split any song into vocals, drums, bass and other with an AI model that runs on 
 | **Mixer** | Volume, mute and solo for each track. All tracks stay sample-locked. |
 | **Download my version** | Exports exactly what you hear (key, speed, volumes, mutes) as a WAV file. |
 | **Save & restore** | **💾 Save song + stems** downloads one `.stagekit.zip` with the song, its stems, chords, lyrics and settings. Drop it back in any time (or on another device) to get everything back without re-splitting. It's a normal ZIP, so the stems can also be unzipped and used in any DAW. **Clear all songs** frees space, with a warning to save first. |
-| **Google Drive (optional)** | **Connect Google Drive**, then **☁️ Save to Drive** to keep a song with its stems in a *StageKit* folder in your own Drive. Open it on any other device from the ☁️ Google Drive list, e.g. split on a laptop, play on your phone at the gig, then remove it from the browser. Uses the narrow `drive.file` permission (StageKit only sees files it created). |
+| **Google Drive (optional)** | **Connect Google Drive**, then **☁️ Save to Drive** to keep a song with its stems in a *StageKit* folder in your own Drive. Open it on any other device from the ☁️ Google Drive list, or pick your own audio files anywhere in Drive with **📂 Choose songs from Drive**, e.g. split on a laptop, play on your phone at the gig, then remove it from the browser. Uses the narrow `drive.file` permission (StageKit only sees files it created). |
 | **Song library** | Songs and their settings are saved in your browser, so they're there next time. Rename or delete any time. |
 | **Works on phones** | Responsive layout for mobile and tablet. |
 
@@ -153,6 +153,9 @@ Drive sync needs a Google OAuth **Web client ID** (public, not a secret). Until 
 5. **Data access → Add scopes:** `.../auth/drive.file`.
 6. **Clients → Create client → Web application.** Authorised JavaScript origins: `https://stagekit.lumivoxx.com` (add a preview URL too if you test there). No redirect URIs needed.
 7. Copy the client ID (`….apps.googleusercontent.com`) into `GOOGLE_CLIENT_ID` in `js/config.js` and push.
+8. **Choosing your own Drive files (Google Picker):** enable the **Google Picker API**, then **Credentials → Create credentials → API key**. Restrict it to *Websites* `https://stagekit.lumivoxx.com/*` and to the *Google Picker API*. Put it in `GOOGLE_API_KEY` in `js/config.js` (`GOOGLE_APP_ID` is the project number, the digits at the start of the client ID).
+
+With `drive.file`, StageKit sees only files it created (its *StageKit* folder) plus files the user picks in the Google Picker. Songs you uploaded to Drive yourself appear through **📂 Choose songs from Drive**.
 
 ## Ads
 

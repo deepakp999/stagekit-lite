@@ -28,13 +28,19 @@ export class Engine {
   async load(tracks) {
     // tracks: [{ name, blob }]
     this.stop();
-    this.tracks = [];
+    const loadId = (this._loadId = (this._loadId || 0) + 1);
+    // Decode into a local list and swap it in at the end, so overlapping loads can't mix tracks.
+    const list = [];
     for (const t of tracks) {
       const original = await this.ctx.decodeAudioData(await t.blob.arrayBuffer());
+      if (loadId !== this._loadId) return false; // a newer song was opened meanwhile
       const gain = this.ctx.createGain();
       gain.connect(this.master);
-      this.tracks.push({ name: t.name, original, buffer: original, gain, vol: 1, mute: false, solo: false, source: null });
+      list.push({ name: t.name, original, buffer: original, gain, vol: 1, mute: false, solo: false, source: null });
     }
+    if (loadId !== this._loadId) return false;
+    for (const old of this.tracks) { try { old.gain.disconnect(); } catch {} }
+    this.tracks = list;
     this.semitones = 0;
     this.tempo = 1;
     this.offset = 0;

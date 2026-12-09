@@ -179,6 +179,7 @@ async function renderDrive() {
   $("#driveConnect").hidden = connected;
   $("#driveIntro").hidden = connected;
   $("#driveDisconnect").hidden = !connected;
+  $("#drivePick").hidden = !connected || !drive.pickerAvailable();
   $("#driveSave").hidden = !current;
   const ul = $("#driveList");
   if (!connected || !driveFiles) { ul.innerHTML = ""; return; }
@@ -277,6 +278,37 @@ async function saveToDrive() {
   }
 }
 
+// Songs the user uploaded to Drive themselves (any folder): choose them in Google's picker.
+async function pickFromDrive() {
+  let picked;
+  try {
+    picked = await drive.pickFiles();
+  } catch (e) {
+    console.error(e);
+    return toast(e.message);
+  }
+  if (!picked.length) return;
+  const files = [];
+  try {
+    for (let i = 0; i < picked.length; i++) {
+      const f = picked[i];
+      const label = picked.length > 1 ? ` (${i + 1} of ${picked.length})` : "";
+      files.push(await drive.downloadFile(f, (p) => setBusy(`Downloading “${f.name}”${label}… ${Math.round(p * 100)}%`)));
+    }
+  } catch (e) {
+    console.error(e);
+    setBusy(null);
+    return toast(e.message);
+  }
+  setBusy(null);
+  // Several plain audio files at once would be treated as stems of one song; add them one by one instead.
+  const packages = files.filter((f) => /\.zip$/i.test(f.name));
+  const audio = files.filter((f) => !/\.zip$/i.test(f.name));
+  if (packages.length) await addFiles(packages);
+  for (const a of audio) await addFiles([a]);
+  if (audio.length > 1) toast(`Added ${audio.length} songs from Google Drive.`);
+}
+
 function disconnectDrive() {
   drive.disconnect();
   driveFiles = null;
@@ -335,11 +367,16 @@ async function addFiles(files) {
   openSong(song.id);
 }
 
+let openSeq = 0;
 async function openSong(id) {
+  const seq = ++openSeq;
   setBusy("Opening song…");
   try {
-    current = await getSong(id);
-    await engine.load(current.tracks);
+    const song = await getSong(id);
+    if (seq !== openSeq) return;
+    const loaded = await engine.load(song.tracks);
+    if (loaded === false || seq !== openSeq) return; // superseded by a newer openSong
+    current = song;
     const st = current.settings || {};
     engine.tracks.forEach((t) => {
       const m = st.mix?.[t.name];
@@ -1050,6 +1087,7 @@ $("#clearModels").onclick = clearModels;
 $("#clearSongs").onclick = clearAllSongs;
 $("#saveSong").onclick = saveCurrentSong;
 $("#driveConnect").onclick = connectDrive;
+$("#drivePick").onclick = pickFromDrive;
 $("#driveDisconnect").onclick = disconnectDrive;
 $("#driveSave").onclick = saveToDrive;
 if (matchMedia("(pointer: coarse)").matches) document.querySelectorAll(".pick-verb").forEach((e) => (e.textContent = "or tap to choose"));

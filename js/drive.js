@@ -1,7 +1,7 @@
 // Google Drive sync for saved songs (.stagekit.zip), straight from the browser — no StageKit server.
 // Scope drive.file: StageKit can only see files it created, never the rest of the user's Drive.
 // Files go into a "StageKit" folder; the same Google account on another device sees the same songs.
-import { GOOGLE_CLIENT_ID } from "./config.js";
+import { GOOGLE_CLIENT_ID, GOOGLE_API_KEY, GOOGLE_APP_ID } from "./config.js";
 
 const SCOPE = "https://www.googleapis.com/auth/drive.file";
 const API = "https://www.googleapis.com/drive/v3";
@@ -12,6 +12,7 @@ const MIME_ZIP = "application/zip";
 let tokenClient = null, token = null, tokenExpiry = 0, folderId = null;
 
 export const driveAvailable = () => !!GOOGLE_CLIENT_ID;
+export const pickerAvailable = () => !!(GOOGLE_CLIENT_ID && GOOGLE_API_KEY);
 export const driveConnected = () => !!token && Date.now() < tokenExpiry;
 
 function loadGis() {
@@ -135,4 +136,69 @@ export async function downloadSong(file, onProgress) {
 
 export async function deleteSong(fileId) {
   await api(`/files/${fileId}`, { method: "DELETE" });
+}
+
+// ---------- Google Picker: choose your own audio files / saved songs anywhere in Drive ----------
+// Picking a file grants StageKit (drive.file) access to just that file.
+
+function loadPickerApi() {
+  if (window.google?.picker) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const done = () => window.gapi.load("picker", { callback: resolve, onerror: () => reject(new Error("Couldn't load the Google Drive picker.")) });
+    if (window.gapi) return done();
+    const s = document.createElement("script");
+    s.src = "https://apis.google.com/js/api.js";
+    s.async = true;
+    s.onload = done;
+    s.onerror = () => reject(new Error("Couldn't load the Google Drive picker. An ad or tracker blocker may be blocking it."));
+    document.head.appendChild(s);
+  });
+}
+
+const AUDIO_MIMES = "audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/wave,audio/flac,audio/x-flac,audio/mp4,audio/x-m4a,audio/aac,audio/ogg,audio/opus,audio/webm,application/zip,application/x-zip-compressed";
+
+/** Open Google's file picker. Resolves to [{ id, name, mimeType, sizeBytes }] (empty if cancelled). */
+export async function pickFiles() {
+  if (!pickerAvailable()) throw new Error("Choosing files from Google Drive isn't set up on this site yet.");
+  if (!driveConnected()) await connect();
+  await loadPickerApi();
+  const P = google.picker;
+  return new Promise((resolve) => {
+    const files = new P.DocsView(P.ViewId.DOCS).setMimeTypes(AUDIO_MIMES).setIncludeFolders(true).setSelectFolderEnabled(false);
+    const recent = new P.DocsView(P.ViewId.RECENTLY_PICKED).setMimeTypes(AUDIO_MIMES);
+    new P.PickerBuilder()
+      .setTitle("Choose songs (audio files or saved .stagekit.zip)")
+      .addView(files)
+      .addView(recent)
+      .enableFeature(P.Feature.MULTISELECT_ENABLED)
+      .enableFeature(P.Feature.SUPPORT_DRIVES)
+      .setOAuthToken(token)
+      .setDeveloperKey(GOOGLE_API_KEY)
+      .setAppId(GOOGLE_APP_ID)
+      .setOrigin(location.origin)
+      .setCallback((data) => {
+        if (data.action === P.Action.PICKED) {
+          resolve((data.docs || []).map((d) => ({ id: d.id, name: d.name, mimeType: d.mimeType, sizeBytes: d.sizeBytes })));
+        } else if (data.action === P.Action.CANCEL) resolve([]);
+      })
+      .build()
+      .setVisible(true);
+  });
+}
+
+/** Download any picked Drive file as a File (keeps its name and type). */
+export async function downloadFile(f, onProgress) {
+  const res = await api(`/files/${f.id}?alt=media&supportsAllDrives=true`);
+  const total = +f.sizeBytes || +res.headers.get("Content-Length") || 0;
+  const reader = res.body.getReader();
+  const chunks = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    loaded += value.length;
+    onProgress?.(total ? loaded / total : 0);
+  }
+  return new File(chunks, f.name, { type: f.mimeType || "" });
 }
