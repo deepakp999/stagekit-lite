@@ -147,6 +147,10 @@ Ads are configured in [`js/ads.js`](js/ads.js):
 
 The domain's `ads.txt` is served at `lumivoxx.com/ads.txt` and covers all `lumivoxx.com` subdomains.
 
+## StageKit Pro (beta)
+
+An optional GPU tier for studio-quality 4 or 6 stems (Meta Demucs `htdemucs_ft` / `htdemucs_6s`, MIT) hosted on Modal. It's hidden on the public site until enabled per device with `?pro`. See [pro/README.md](pro/README.md) for how it works and how to deploy it.
+
 ## Roadmap
 
 - [x] Practice player: key, speed, mixer, local library, WAV export

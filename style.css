@@ -198,3 +198,8 @@ main > *, .card, .cards > *, .chordpanel, .lyricspanel, .sep-text, .tname { min-
 .chordstrip, .lyrics { max-width: 100%; }
 #title, #library .song span, .tlabel { overflow-wrap: anywhere; }
 html, body { overflow-x: hidden; }
+
+/* ---------- Pro (beta) ---------- */
+.pro-box { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.pro-tag { align-self: flex-start; font-size: .72rem; font-weight: 700; letter-spacing: .08em; color: #2b1a05; background: var(--warn); border-radius: 999px; padding: 2px 8px; }
+.pro-box .sep-btns { flex-direction: row; flex-wrap: wrap; }
