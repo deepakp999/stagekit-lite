@@ -188,3 +188,11 @@ a.btn, a.chip { text-decoration: none; display: inline-flex; align-items: center
 .lyrics.editing .line { cursor: text; outline: 1px dashed var(--line); margin-bottom: 4px; color: var(--text); }
 .lyrics .empty { color: var(--muted); padding: 8px; }
 .sep-phone { margin: 0; flex-basis: 100%; font-size: .88rem; color: var(--muted); }
+
+/* ---------- never wider than the phone screen ---------- */
+/* Grid/flex children default to min-width:auto, which lets wide content (the chord strip,
+   long unbroken titles) stretch the layout; on phones the browser then zooms out. */
+main > *, .card, .cards > *, .chordpanel, .lyricspanel, .sep-text, .tname { min-width: 0; }
+.chordstrip, .lyrics { max-width: 100%; }
+#title, #library .song span, .tlabel { overflow-wrap: anywhere; }
+html, body { overflow-x: hidden; }
