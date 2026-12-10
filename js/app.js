@@ -539,30 +539,32 @@ async function updateSepUI() {
   $("#sepPanel").hidden = running || !single;
   $("#unsplit").hidden = running || !current?.original;
   if (single && !running) {
-    // Phones: the 180 MB model doesn't fit in a phone browser's memory, so don't offer it by default.
+    // Phones: the 180 MB 4-stem model doesn't fit in a phone browser's memory, so it's behind "Try it anyway".
     const phoneBlocked = IS_MOBILE && !sepPhoneOverride;
     $("#sepBtn").hidden = phoneBlocked;
-    // iPhone/iPad Safari kills the tab while starting this model; Android phones manage it.
-    $("#sepCleanBtn").hidden = false; // phones get the half-size (fp16) model
+    $("#sepCleanBtn").hidden = false; // phones get the half-size (fp16) model in short pieces
     $("#sepPhone").hidden = !phoneBlocked;
-    // On phones the light split is the main action.
     $("#sepLiteBtn").className = "btn";
     $("#sepCleanBtn").className = "btn primary";
     $("#sepDesc").innerHTML = phoneBlocked
-      ? "Separate the <b>vocals</b> from the <b>music</b> so you can sing along to the backing track or practise the vocal line. <b>Clean</b> sounds much better; <b>Quick</b> is faster. Runs on your device."
-      : "Pick a split. <b>Clean</b> gives the best vocal and music quality, <b>4 stems</b> also separates drums and bass, <b>Quick</b> is fastest and works on phones. All run on your device — try more than one and keep what sounds best.";
+      ? "Separate the <b>vocals</b> from the <b>music</b> to sing along to the backing track or practise the vocal line. Runs on your phone; nothing is uploaded."
+      : "Pick a split. <b>Clean</b> has the best vocal and music quality, <b>4 stems</b> also separates drums and bass, <b>Quick</b> is fastest. Runs on your computer; nothing is uploaded.";
     const liteCached = await isLiteModelCached();
     $("#sepLiteBtn").textContent = `Quick vocals + music (${liteCached ? "ready" : `~${SPLEETER.mb} MB`})`;
     const cleanCached = await isCleanModelCached(IS_MOBILE);
     const cleanMb = IS_MOBILE ? MDX.smallMb : MDX.mb;
     $("#sepCleanBtn").textContent = `Clean vocals + music (${cleanCached ? "ready" : `~${cleanMb} MB`})`;
     const cached = await isModelCached();
-    const speed = (await hasWebGPU()) ? "Usually 1–3 minutes on this browser." : "This browser has no GPU support, so it runs on the CPU and can take 10+ minutes. Chrome or Edge on a laptop is fastest.";
+    const gpu = await hasWebGPU();
+    const dl = (ready, mb) => (ready ? "ready" : `${mb} MB download, first time only`);
     $("#sepNote").textContent = phoneBlocked
-      ? `Clean: ${cleanCached ? "model ready" : `~${MDX.smallMb} MB download`}, best quality, uses your phone's GPU when it can. Quick: ${liteCached ? "model ready" : `~${SPLEETER.mb} MB`}, about a minute. Keep this tab open while it runs.`
-      : (cached ? "4-stem model ready. " : `4 stems: first time only, downloads the AI model (~${MODEL_SIZE_MB} MB). `) + speed
-        + (LOW_MEMORY ? " ⚠️ Needs 1–2 GB of free memory." : "")
-        + ` Clean: ~${MDX.mb} MB, best quality, about as long as 4 stems. Quick: ~${SPLEETER.mb} MB, about a minute, works on phones.`;
+      ? `Clean (${dl(cleanCached, MDX.smallMb)}): about 5 min for a 4-min song on a recent iPhone, 10–15 min on most Android phones. `
+        + `Quick (${dl(liteCached, SPLEETER.mb)}): about a minute. Keep this tab open while it runs.`
+      : (gpu
+        ? `Clean (${dl(cleanCached, MDX.mb)}) and 4 stems (${dl(cached, MODEL_SIZE_MB)}): a few minutes on a gaming or recent laptop, up to 15–20 min on older graphics. `
+        : `This browser has no GPU support, so Clean and 4 stems run on the CPU and can take 20+ min. Chrome or Edge is fastest. `)
+        + `Quick (${dl(liteCached, SPLEETER.mb)}): about a minute.`
+        + (LOW_MEMORY ? " ⚠️ Needs 1–2 GB of free memory." : "");
   }
 }
 
