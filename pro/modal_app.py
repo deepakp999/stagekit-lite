@@ -63,6 +63,7 @@ class Pro:
         path = pathlib.Path(RESULTS) / f"{job}.zip"
         path.write_bytes(z)
         results.commit()
+        print(f"[stagekit] job {job} saved", flush=True)
         return "done"
 
 

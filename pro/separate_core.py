@@ -42,7 +42,7 @@ def decode(data: bytes) -> np.ndarray:
     out = subprocess.run(
         ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
          "-f", "f32le", "-ac", "2", "-ar", str(SR), "pipe:1"],
-        input=data, capture_output=True, check=True,
+        input=data, capture_output=True, check=True, timeout=120,
     ).stdout
     return np.frombuffer(out, dtype=np.float32).reshape(-1, 2).T.copy()
 
@@ -53,8 +53,11 @@ def separate(data: bytes, model_key: str = "4stems", device: str | None = None, 
         raise ValueError(f"unknown model {model_key!r}")
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     t0 = time.time()
+    log = lambda msg: print(f"[stagekit] {time.time() - t0:6.1f}s {msg}", flush=True)
+    log(f"start {model_key} on {device} (cuda available: {torch.cuda.is_available()}), upload {len(data)/1e6:.1f} MB")
     wav = decode(data)
     seconds = wav.shape[1] / SR
+    log(f"decoded {seconds:.0f} s of audio")
     if seconds > max_minutes * 60:
         raise ValueError(f"song is {seconds/60:.1f} min; the limit is {max_minutes:.0f} min")
 
@@ -67,6 +70,7 @@ def separate(data: bytes, model_key: str = "4stems", device: str | None = None, 
         out = apply_model(model, x[None].to(device), shifts=1, split=True, overlap=0.25, progress=False)[0]
     out = (out * std + mean).cpu().numpy()   # (sources, 2, n)
     t_model = time.time() - t0
+    log("model done")
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
@@ -79,6 +83,7 @@ def separate(data: bytes, model_key: str = "4stems", device: str | None = None, 
             "duration": round(seconds, 2), "separate_seconds": round(t_model, 2),
             "total_seconds": round(time.time() - t0, 2),
         }))
+    log(f"zip ready, {buf.tell()/1e6:.0f} MB")
     return buf.getvalue()
 
 
