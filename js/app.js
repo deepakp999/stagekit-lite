@@ -512,7 +512,8 @@ function busyWithOtherJob(kind) {
 // The browser drops the lock when the tab is hidden, so re-take it whenever we're visible and busy.
 let wakeLock = null;
 async function syncWakeLock() {
-  const busy = !!(sepJob || lyrJob);
+  // Also while a song is playing: a screen lock pauses the audio, which ruins karaoke.
+  const busy = !!(sepJob || lyrJob || engine.playing);
   try {
     if (busy && !wakeLock && document.visibilityState === "visible" && navigator.wakeLock) {
       wakeLock = await navigator.wakeLock.request("screen");
@@ -522,7 +523,7 @@ async function syncWakeLock() {
     }
   } catch { wakeLock = null; } // e.g. battery saver on; not critical
 }
-setInterval(syncWakeLock, 2000);
+setInterval(syncWakeLock, 1000);
 // A refresh or closing the tab mid-split is not a crash: clear the marker so the next Clean run keeps the GPU.
 // (When the phone kills the page for memory, this never runs, so real crashes are still caught.)
 addEventListener("pagehide", () => { try { localStorage.removeItem("skl-clean-running-v5"); } catch {} });
@@ -1239,7 +1240,7 @@ document.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth
 document.addEventListener("dragover", (e) => e.preventDefault());
 document.addEventListener("drop", (e) => { e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging"); addFiles(e.dataTransfer.files); });
 
-$("#play").onclick = () => { engine.playing ? engine.pause() : engine.play(); updateLabels(); };
+$("#play").onclick = () => { engine.playing ? engine.pause() : engine.play(); updateLabels(); syncWakeLock(); };
 $("#back").onclick = () => engine.seek(engine.position - 5);
 $("#fwd").onclick = () => engine.seek(engine.position + 5);
 $("#seek").oninput = (e) => engine.seek((e.target.value / 1000) * engine.duration);
