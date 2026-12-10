@@ -200,3 +200,20 @@ body.page { display: block; }
   .chord-now strong { font-size: 2.6rem; }
   .sep-btns { grid-template-columns: 1fr; }
 }
+
+/* lyrics choices, paste, sync */
+.lyr-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+a.opt { text-decoration: none; color: inherit; display: flex; }
+.opt.ai { cursor: default; gap: 8px; }
+.opt.ai .lyr-opts { margin: 0; gap: 6px; }
+.opt.ai .btn { align-self: flex-start; }
+#lyrNote:empty { display: none; }
+#lyricsPaste { display: flex; flex-direction: column; gap: 10px; }
+#lyrText { width: 100%; background: #13161c; color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 12px; font: inherit; font-size: 1rem; line-height: 1.5; resize: vertical; }
+.syncbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px; margin-bottom: 8px; border: 1px solid var(--accent); border-radius: 12px; background: #13221f; }
+.syncbar span { flex: 1; min-width: 160px; }
+.lyrics.syncing .line.next { outline: 2px solid var(--accent); color: var(--text); }
+.lyrics .line.untimed { cursor: default; }
+.lyr-choices { align-items: start; }
+.opt.ai select { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+.opt.ai .lyr-opts { flex-direction: column; }

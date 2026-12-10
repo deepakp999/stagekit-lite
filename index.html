@@ -117,10 +117,13 @@
         <div class="pane" data-pane="lyrics" hidden>
           <div id="lyricsPanel" class="lyricspanel" hidden>
           <div id="lyricsSetup">
-            <p id="lyrPhone" class="muted" hidden></p>
-            <div class="lyr-opts">
-              <label>Song language
-                <select id="lyrLang">
+            <div class="lyr-choices">
+              <button id="lyrPasteBtn" class="opt"><b>📋 Paste lyrics</b><small>Copy from any lyrics site</small></button>
+              <a id="lyrFind" class="opt" target="_blank" rel="noopener"><b>🔎 Find lyrics ↗</b><small>Search, then copy</small></a>
+              <div id="lyrAiBox" class="opt ai">
+                <b>🎤 Write out with AI</b>
+                <div class="lyr-opts">
+                  <select id="lyrLang" aria-label="Song language">
                   <option value="en">English</option>
                   <option value="hi">Hindi</option>
                   <option value="ml">Malayalam</option>
@@ -134,16 +137,21 @@
                   <option value="es">Spanish</option>
                   <option value="fr">French</option>
                 </select>
-              </label>
-              <label>Quality
-                <select id="lyrModel"></select>
-              </label>
+                  <select id="lyrModel" aria-label="Quality"></select>
+                </div>
+                <button id="lyrStart" class="btn sm primary">Start</button>
+                <small id="lyrNote"></small>
+              </div>
             </div>
+            <p id="lyrPhone" class="muted small" hidden></p>
+          </div>
+
+          <div id="lyricsPaste" hidden>
+            <textarea id="lyrText" rows="10" placeholder="Paste the lyrics here, one line per line. Timed .lrc lyrics work too."></textarea>
             <div class="lyr-actions">
-              <button id="lyrStart" class="btn primary">Transcribe lyrics</button>
-              <a id="lyrFind" class="btn" target="_blank" rel="noopener">Find official lyrics ↗</a>
+              <button id="lyrPasteSave" class="btn primary">Use these lyrics</button>
+              <button id="lyrPasteCancel" class="btn">Cancel</button>
             </div>
-            <p id="lyrNote" class="muted small"></p>
           </div>
 
           <div id="lyricsProgress" hidden>
@@ -157,10 +165,17 @@
             <div class="lyr-head">
               <span class="muted small" id="lyrMeta"></span>
               <div class="chips">
+                <button id="lyrSync" class="chip">⏱ Sync</button>
                 <button id="lyrEdit" class="chip">✎ Edit</button>
-                <button id="lyrRedo" class="chip">↻ Redo</button>
-                <a id="lyrFind2" class="chip" target="_blank" rel="noopener">Official lyrics ↗</a>
+                <button id="lyrDownload" class="chip">⬇ Save</button>
+                <button id="lyrRedo" class="chip">↻ Replace</button>
+                <a id="lyrFind2" class="chip" target="_blank" rel="noopener" hidden></a>
               </div>
+            </div>
+            <div id="lyrSyncBar" class="syncbar" hidden>
+              <span class="small">Play the song and tap <b>Next line</b> as each line starts.</span>
+              <button id="lyrSyncNext" class="btn primary">Next line ⤵</button>
+              <button id="lyrSyncDone" class="btn sm">Done</button>
             </div>
             <div id="lyricsLines" class="lyrics" aria-live="off"></div>
           </div>

@@ -398,6 +398,7 @@ async function openSong(id) {
     const loaded = await engine.load(song.tracks);
     if (loaded === false || seq !== openSeq) return; // superseded by a newer openSong
     current = song;
+    lyrPasting = false; lyrSyncing = null;
     const st = current.settings || {};
     engine.tracks.forEach((t) => {
       const m = st.mix?.[t.name];
@@ -947,36 +948,42 @@ function renderLyrics() {
   const running = lyrJob && lyrJob.songId === current.id;
   const L = current.lyrics;
   $("#lyricsProgress").hidden = !running;
-  $("#lyricsSetup").hidden = running || !!L;
+  $("#lyricsSetup").hidden = running || !!L || lyrPasting;
+  $("#lyricsPaste").hidden = running || !!L || !lyrPasting;
   $("#lyricsView").hidden = running || !L;
   for (const a of ["#lyrFind", "#lyrFind2"]) $(a).href = officialLyricsUrl(current.title);
 
   if (!L && !running) {
     // Phones can't run the speech model reliably: lyrics are made on a computer and come over with the song.
-    $(".lyr-opts").hidden = IS_MOBILE;
-    $("#lyrStart").hidden = IS_MOBILE;
+    $("#lyrAiBox").hidden = IS_MOBILE;
     $("#lyrPhone").hidden = !IS_MOBILE;
-    $("#lyrPhone").textContent = "No lyrics yet. Make them on a computer, save the song to Google Drive, then open it here.";
+    $("#lyrPhone").textContent = "AI lyrics need a computer. Songs saved to Google Drive there come with their lyrics.";
     const busyElsewhere = lyrJob && lyrJob.songId !== current.id;
     $("#lyrStart").disabled = !!busyElsewhere;
     const hasVocals = engine.tracks.some((t) => /vocal|voice/i.test(t.name));
     refreshModelOptions();
     $("#lyrNote").textContent = busyElsewhere ? `Busy with “${lyrJob.title}”. Try again when it finishes.`
-      : hasVocals ? "Using the Vocals stem for best accuracy."
-      : "Split first for better lyrics.";
+      : hasVocals ? "Uses the vocals stem." : "Better after a split.";
   }
   if (L) {
     const box = $("#lyricsLines");
     box.innerHTML = "";
     box.classList.remove("editing");
+    box.classList.toggle("syncing", !!lyrSyncing);
+    $("#lyrSyncBar").hidden = !lyrSyncing;
     $("#lyrEdit").textContent = "✎ Edit";
     if (!L.lines.length) box.innerHTML = `<p class="empty">No clear singing was found. Try Redo with a specific language, or split into stems first.</p>`;
     L.lines.forEach((ln, i) => {
       const d = document.createElement("div");
-      d.className = "line";
+      const timed = ln.start != null;
+      d.className = timed ? "line" : "line untimed";
       d.textContent = ln.text;
-      d.title = fmt(ln.start / 1);
-      d.onclick = () => { if (!box.classList.contains("editing")) engine.seek(ln.start / engine.tempo + 0.01); };
+      if (timed) d.title = fmt(ln.start);
+      d.onclick = () => {
+        if (box.classList.contains("editing")) return;
+        if (lyrSyncing) { lyrSyncing.i = i; markSyncNext(); return; } // re-sync from this line
+        if (timed) engine.seek(ln.start / engine.tempo + 0.01);
+      };
       d.onblur = () => {
         const t = d.textContent.trim();
         if (t !== ln.text) { ln.text = t; saveSong(current); }
@@ -984,7 +991,11 @@ function renderLyrics() {
       box.appendChild(d);
     });
     const lang = $("#lyrLang").querySelector(`option[value="${L.language}"]`)?.textContent || L.language;
-    $("#lyrMeta").textContent = `Transcribed on this device · ${lang} · ${L.source === "vocals" ? "from the vocals stem" : "from the full mix"} · may contain mistakes`;
+    const timedCount = L.lines.filter((x) => x.start != null).length;
+    $("#lyrMeta").textContent = L.source === "pasted"
+      ? (timedCount ? "Your lyrics" : "Not synced yet: tap ⏱ Sync and play")
+      : `AI · ${lang} · may have mistakes`;
+    if (lyrSyncing) markSyncNext();
   }
   updateLyricNow(true);
 }
@@ -996,7 +1007,12 @@ function updateLyricNow(force = false) {
   if (box.classList.contains("editing")) return;
   const t = engine.position * engine.tempo;
   let i = -1;
-  for (let k = 0; k < L.lines.length; k++) { if (L.lines[k].start <= t + 0.15) i = k; else break; }
+  if (lyrSyncing) return;
+  for (let k = 0; k < L.lines.length; k++) {
+    const st = L.lines[k].start;
+    if (st == null) continue;
+    if (st <= t + 0.15) i = k; else break;
+  }
   if (i === lyrIdx && !force) return;
   lyrIdx = i;
   box.querySelector(".now")?.classList.remove("now");
@@ -1016,8 +1032,87 @@ function toggleEditLyrics() {
   if (!editing) { saveSong(current); updateLyricNow(true); }
 }
 
+// ---------- lyrics: paste, sync, download ----------
+
+let lyrPasting = false, lyrSyncing = null; // lyrSyncing = { i: index of the next line to stamp }
+
+function parseLyrics(text) {
+  // Accepts plain text or .lrc ("[01:23.45] words", several tags per line allowed).
+  const lines = [];
+  let timed = false;
+  for (const raw of text.replace(/\r/g, "").split("\n")) {
+    const tags = [...raw.matchAll(/\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
+    const words = raw.replace(/\[[^\]]*\]/g, "").trim();
+    if (tags.length) {
+      timed = true;
+      for (const m of tags) lines.push({ start: +m[1] * 60 + +m[2] + (m[3] ? +`0.${m[3]}` : 0), text: words });
+    } else if (words && !/^\[[a-z]+:/i.test(raw.trim())) lines.push({ start: null, text: words });
+  }
+  if (timed) lines.sort((a, b) => (a.start ?? 1e9) - (b.start ?? 1e9));
+  return lines.filter((l) => l.text);
+}
+
+async function savePastedLyrics() {
+  const lines = parseLyrics($("#lyrText").value);
+  if (!lines.length) return toast("Paste some lyrics first.");
+  current.lyrics = { lines, source: "pasted", created: Date.now() };
+  lyrPasting = false;
+  await saveSong(current);
+  renderLyrics();
+  if (!lines.some((l) => l.start != null)) toast("Tap ⏱ Sync, play the song, and tap Next line as each line starts.");
+}
+
+function startSync() {
+  if (!current?.lyrics?.lines.length) return;
+  const box = $("#lyricsLines");
+  if (box.classList.contains("editing")) toggleEditLyrics();
+  const first = current.lyrics.lines.findIndex((l) => l.start == null);
+  lyrSyncing = { i: first < 0 ? 0 : first };
+  renderLyrics();
+  if (!engine.playing) $("#play").click();
+}
+function markSyncNext() {
+  const box = $("#lyricsLines");
+  box.querySelector(".next")?.classList.remove("next");
+  const el = box.children[lyrSyncing.i];
+  if (el) { el.classList.add("next"); box.scrollTop = el.offsetTop - box.offsetTop - box.clientHeight / 2 + el.clientHeight / 2; }
+}
+function syncNext() {
+  const L = current?.lyrics;
+  if (!lyrSyncing || !L) return;
+  const ln = L.lines[lyrSyncing.i];
+  if (!ln) return stopSync();
+  ln.start = Math.max(0, engine.position * engine.tempo - 0.25); // a tap lands a little after the line starts
+  const el = $("#lyricsLines").children[lyrSyncing.i];
+  el?.classList.remove("untimed");
+  lyrSyncing.i++;
+  if (lyrSyncing.i >= L.lines.length) return stopSync();
+  markSyncNext();
+}
+async function stopSync() {
+  lyrSyncing = null;
+  const L = current?.lyrics;
+  if (L) {
+    // Keep lines in time order; lines never tapped stay untimed.
+    if (L.source !== "pasted") L.source = L.source || "pasted";
+    await saveSong(current);
+  }
+  renderLyrics();
+}
+
+function downloadLyrics() {
+  const L = current?.lyrics;
+  if (!L?.lines.length) return;
+  const timed = L.lines.some((l) => l.start != null);
+  const stamp = (t) => `[${String(Math.floor(t / 60)).padStart(2, "0")}:${(t % 60).toFixed(2).padStart(5, "0")}]`;
+  const text = timed
+    ? [`[ti:${current.title}]`, ...L.lines.map((l) => (l.start != null ? stamp(l.start) : "") + l.text)].join("\n")
+    : L.lines.map((l) => l.text).join("\n");
+  download(new Blob([text + "\n"], { type: "text/plain" }), `${safeName(current.title)}.${timed ? "lrc" : "txt"}`);
+}
+
 async function redoLyrics() {
-  if (!current?.lyrics || !confirm("Transcribe this song again? Your edits will be replaced.")) return;
+  if (!current?.lyrics || !confirm("Remove these lyrics and start again?")) return;
   if (current.lyrics.language && current.lyrics.language !== "auto") $("#lyrLang").value = current.lyrics.language;
   $("#lyrModel").value = current.lyrics.model || "base";
   delete current.lyrics;
@@ -1180,6 +1275,13 @@ $("#lyrModel").onchange = refreshModelOptions;
 $("#lyrCancel").onclick = cancelLyrics;
 $("#lyrEdit").onclick = toggleEditLyrics;
 $("#lyrRedo").onclick = redoLyrics;
+$("#lyrPasteBtn").onclick = () => { lyrPasting = true; $("#lyrText").value = ""; renderLyrics(); $("#lyrText").focus(); };
+$("#lyrPasteCancel").onclick = () => { lyrPasting = false; renderLyrics(); };
+$("#lyrPasteSave").onclick = savePastedLyrics;
+$("#lyrSync").onclick = () => (lyrSyncing ? stopSync() : startSync());
+$("#lyrSyncNext").onclick = syncNext;
+$("#lyrSyncDone").onclick = stopSync;
+$("#lyrDownload").onclick = downloadLyrics;
 $("#sepBtn").onclick = () => startSeparation("full");
 $("#sepLiteBtn").onclick = () => startSeparation("lite");
 $("#sepCleanBtn").onclick = () => startSeparation("clean");
@@ -1265,6 +1367,7 @@ $("#driveDefault").onchange = (e) => {
 
 document.addEventListener("keydown", (e) => {
   if (e.target.closest("input, textarea, select, dialog") || e.target.isContentEditable || $("#player").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (lyrSyncing && (e.key === "Enter" || e.key === "ArrowDown")) { e.preventDefault(); syncNext(); return; }
   const k = e.key.toLowerCase();
   if (e.code === "Space") { e.preventDefault(); $("#play").click(); }
   else if (e.key === "ArrowLeft") $("#back").click();
