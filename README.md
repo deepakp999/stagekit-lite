@@ -195,5 +195,7 @@ Issues and pull requests are welcome. Keep it dependency-light and fully client-
 ## License
 
 App code: [MIT](LICENSE).
+The half-precision UVR model served from `models/` is a converted copy of UVR-MDX-NET-Inst_HQ_3 (MIT); see [`models/NOTICE.txt`](models/NOTICE.txt). Terms of use: [`terms.html`](terms.html).
+
 `vendor/soundtouch.js` is [SoundTouchJS](https://github.com/cutterbl/SoundTouchJS), licensed under LGPL-2.1. See [`vendor/soundtouch-LICENSE.txt`](vendor/soundtouch-LICENSE.txt).
 `vendor/demucs/` is from [demucs-web](https://github.com/timcsy/demucs-web) (MIT). The HTDemucs model weights are by Meta ([facebookresearch/demucs](https://github.com/facebookresearch/demucs), MIT). The "clean" split uses UVR-MDX-NET-Inst_HQ_3 by the [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) team and its developers (MIT); the model is fetched from UVR's official [model repository](https://github.com/TRvlvr/model_repo). Spleeter models are by Deezer ([deezer/spleeter](https://github.com/deezer/spleeter), MIT), ONNX export by [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
