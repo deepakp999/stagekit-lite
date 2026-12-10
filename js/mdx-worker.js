@@ -73,8 +73,11 @@ self.onmessage = async (e) => {
     }
     post({ type: "status", phase: "prepare" });
     step = "session";
-    let session, backend = "wasm", gpuName = "";
+    let session, backend = "wasm", gpuName = "", gpuWhy = "";
     const adapter = cpuOnly ? null : await gpuAdapter();
+    if (cpuOnly) gpuWhy = "CPU chosen after the last run stopped";
+    else if (!self.navigator.gpu) gpuWhy = "this browser has no WebGPU";
+    else if (!adapter) gpuWhy = "WebGPU is on but no GPU adapter was given";
     if (adapter) {
       try {
         const info = adapter.info || (await adapter.requestAdapterInfo?.());
@@ -82,7 +85,7 @@ self.onmessage = async (e) => {
         try { ort.env.webgpu.adapter = adapter; } catch {}
         session = await ort.InferenceSession.create(bytes, { executionProviders: ["webgpu"], graphOptimizationLevel: "all" });
         backend = "webgpu";
-      } catch (err) { console.warn("WebGPU failed, using CPU:", err); }
+      } catch (err) { console.warn("WebGPU failed, using CPU:", err); gpuWhy = `GPU start failed: ${String(err?.message || err).slice(0, 120)}`; }
     }
     // CPU: skip ORT's memory arena and pattern planning, which hold extra copies; phones need the headroom.
     session ??= await ort.InferenceSession.create(bytes, {
@@ -139,7 +142,7 @@ self.onmessage = async (e) => {
         }
       }
       const elapsed = (performance.now() - started) / 1000, p = (ci + 1) / total;
-      post({ type: "status", phase: "separate", backend, gpuName, progress: p, currentSegment: ci + 1, totalSegments: total, eta: elapsed / p - elapsed });
+      post({ type: "status", phase: "separate", backend, gpuName, progress: p, currentSegment: ci + 1, totalSegments: total, eta: elapsed / p - elapsed, gpuWhy });
     }
     const seconds = (performance.now() - started) / 1000;
     try { await session.release(); } catch {}
