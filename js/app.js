@@ -1309,6 +1309,18 @@ function showView(v) {
 }
 $("#toSongs").onclick = () => showView("songs");
 
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $("#themeBtn").textContent = t === "light" ? "🌙 Dark mode" : "☀️ Light mode";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t === "light" ? "#f5f6f8" : "#0f1115");
+}
+applyTheme(document.documentElement.dataset.theme || "dark");
+$("#themeBtn").onclick = () => {
+  const t = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  try { localStorage.setItem("skl-theme", t); } catch {}
+  applyTheme(t);
+};
+
 let activeTab = "mix";
 function setTab(t) {
   activeTab = t;
