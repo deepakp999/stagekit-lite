@@ -610,9 +610,17 @@ async function startSeparation(mode = "full") {
   if (mode === "clean" && !okOnThisDevice("Clean vocals + music", (await isCleanModelCached()) ? 0 : MDX.mb)) return;
   if (mode === "full" && !okOnThisDevice("Splitting into 4 stems", (await isModelCached()) ? 0 : MODEL_SIZE_MB)) return;
   const song = current;
+  // If the last Clean run never finished (the page was killed, usually the phone's GPU running out of memory),
+  // run this one on the CPU: slower, but it fits.
+  const CRASH_KEY = "skl-clean-running";
+  let cleanCpuOnly = false;
+  if (mode === "clean") {
+    try { cleanCpuOnly = !!localStorage.getItem(CRASH_KEY); localStorage.setItem(CRASH_KEY, "1"); } catch {}
+    if (cleanCpuOnly) toast("The last run stopped unexpectedly, so this one uses the CPU (slower, but uses less memory).");
+  }
   const job = mode.startsWith("pro")
     ? proSeparate(song.tracks[0].blob, mode === "pro6" ? "6stems" : "4stems", sepStatus)
-    : separate(song.tracks[0].blob, sepStatus, mode);
+    : separate(song.tracks[0].blob, sepStatus, mode, { cpuOnly: cleanCpuOnly });
   sepJob = { songId: song.id, title: song.title, job };
   updateSepUI();
   try {
@@ -654,6 +662,7 @@ async function startSeparation(mode = "full") {
       toast(mode.startsWith("pro") ? msg : `${msg} (Details: ${e.message.slice(0, 160)})`);
     }
   } finally {
+    if (mode === "clean") { try { localStorage.removeItem("skl-clean-running"); } catch {} }
     updateSepUI();
   }
 }

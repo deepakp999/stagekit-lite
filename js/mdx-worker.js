@@ -46,7 +46,7 @@ async function gpuAdapter() {
 
 self.onmessage = async (e) => {
   if (e.data?.type !== "run") return;
-  const { left, right } = e.data;
+  const { left, right, cpuOnly } = e.data;
   const len = left.length;
   let step = "engine";
   try {
@@ -60,7 +60,7 @@ self.onmessage = async (e) => {
     post({ type: "status", phase: "prepare" });
     step = "session";
     let session, backend = "wasm", gpuName = "";
-    const adapter = await gpuAdapter();
+    const adapter = cpuOnly ? null : await gpuAdapter();
     if (adapter) {
       try {
         const info = adapter.info || (await adapter.requestAdapterInfo?.());
@@ -127,10 +127,9 @@ self.onmessage = async (e) => {
     try { await session.release(); } catch {}
 
     post({ type: "status", phase: "saving" });
-    // Vocals = mix - instrumental. Build vocals first (needs the mix), then reuse the mix buffers.
-    const voc = [new Float32Array(len), new Float32Array(len)];
-    for (let c = 0; c < 2; c++) { const m = chans[c], s = inst[c], v = voc[c]; for (let i = 0; i < len; i++) v[i] = m[i] - s[i]; }
-    let w = wav16(voc[0], voc[1]);
+    // Vocals = mix - instrumental, computed in place over the mix (no extra copy: phones have little memory).
+    for (let c = 0; c < 2; c++) { const m = chans[c], s = inst[c]; for (let i = 0; i < len; i++) m[i] -= s[i]; }
+    let w = wav16(left, right);
     post({ type: "stem", name: "vocals", wav: w }, [w]);
     w = wav16(inst[0], inst[1]);
     post({ type: "stem", name: "music", wav: w }, [w]);

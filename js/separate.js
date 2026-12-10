@@ -50,7 +50,7 @@ async function decodeAt44k(blob) {
  * Separate a song. Returns { stems: [{ name, blob }], backend, seconds }.
  * onStatus receives the worker's status messages. Call job.cancel() to stop.
  */
-export function separate(blob, onStatus, mode = "full") {
+export function separate(blob, onStatus, mode = "full", opts = {}) {
   const M = MODES[mode];
   let worker = null;
   let cancelled = false;
@@ -90,7 +90,7 @@ export function separate(blob, onStatus, mode = "full") {
         else if (m.type === "error") { clearTimeout(timer); const err = new Error(m.message); err.step = m.step; reject(err); }
       };
       worker.onerror = (e) => reject(new Error(e.message || "Separation worker failed"));
-      worker.postMessage({ type: "run", left, right }, [left.buffer, right.buffer]);
+      worker.postMessage({ type: "run", left, right, cpuOnly: !!opts.cpuOnly }, [left.buffer, right.buffer]);
     });
     worker.terminate();
 
