@@ -3,8 +3,21 @@
 const KEY = "skl-pro";
 const ORDER = ["vocals", "drums", "bass", "guitar", "piano", "other"];
 
+// Accept whatever gets pasted: missing https://, http://, a trailing /health or /separate, spaces.
+export function cleanProUrl(u) {
+  u = (u || "").trim().replace(/\s+/g, "");
+  if (!u) return "";
+  if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+  u = u.replace(/^http:\/\/(?!localhost|127\.)/i, "https://"); // http would redirect and turn the POST into a GET (405)
+  u = u.replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/\/(health|separate)$/i, "");
+  return u;
+}
+
 export function proConfig() {
-  try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch { return null; }
+  try {
+    const c = JSON.parse(localStorage.getItem(KEY) || "null");
+    return c ? { ...c, url: cleanProUrl(c.url), key: (c.key || "").trim() } : null;
+  } catch { return null; }
 }
 
 export function setupProFromUrl() {
@@ -15,7 +28,9 @@ export function setupProFromUrl() {
   if (!url.trim()) { localStorage.removeItem(KEY); return true; }
   const key = prompt("Pro key (the PRO_TOKEN you set in Modal)", cur.key || "");
   if (key === null) return false;
-  localStorage.setItem(KEY, JSON.stringify({ url: url.trim().replace(/\/+$/, ""), key: key.trim() }));
+  const clean = cleanProUrl(url);
+  if (!/\.modal\.run$|^https?:\/\/(localhost|127\.)/i.test(new URL(clean).host) && !confirm(`That doesn't look like the URL from "modal deploy" (it should end in .modal.run). Use it anyway?\n\n${clean}`)) return false;
+  localStorage.setItem(KEY, JSON.stringify({ url: clean, key: key.trim() }));
   history.replaceState(null, "", location.pathname);
   return true;
 }
@@ -60,6 +75,7 @@ export function proSeparate(blob, model, onStatus) {
       if (xhr.status !== 200) {
         let msg = `Pro service error (${xhr.status})`;
         try { msg = JSON.parse(new TextDecoder().decode(xhr.response)).detail || msg; } catch {}
+        if (xhr.status === 405 || xhr.status === 404) msg = `The Pro URL looks wrong (${xhr.status}). Open the site with ?pro and paste the URL from "modal deploy", ending in .modal.run. Now set to: ${cfg.url}`;
         return reject(new Error(xhr.status === 401 ? "Pro key not accepted. Open the site with ?pro to re-enter it." : msg));
       }
       try {
