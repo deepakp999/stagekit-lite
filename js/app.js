@@ -540,12 +540,13 @@ async function updateSepUI() {
     // Phones: the 180 MB model doesn't fit in a phone browser's memory, so don't offer it by default.
     const phoneBlocked = IS_MOBILE && !sepPhoneOverride;
     $("#sepBtn").hidden = phoneBlocked;
-    $("#sepCleanBtn").hidden = phoneBlocked;
+    $("#sepCleanBtn").hidden = false; // ~67 MB model, small working memory: fine on phones too
     $("#sepPhone").hidden = !phoneBlocked;
     // On phones the light split is the main action.
-    $("#sepLiteBtn").className = phoneBlocked ? "btn primary" : "btn";
+    $("#sepLiteBtn").className = "btn";
+    $("#sepCleanBtn").className = "btn primary";
     $("#sepDesc").innerHTML = phoneBlocked
-      ? "Separate the <b>vocals</b> from the <b>music</b> so you can sing along to the backing track or practise the vocal line. Runs on your device."
+      ? "Separate the <b>vocals</b> from the <b>music</b> so you can sing along to the backing track or practise the vocal line. <b>Clean</b> sounds much better; <b>Quick</b> is faster. Runs on your device."
       : "Pick a split. <b>Clean</b> gives the best vocal and music quality, <b>4 stems</b> also separates drums and bass, <b>Quick</b> is fastest and works on phones. All run on your device — try more than one and keep what sounds best.";
     $("#proBox").hidden = !proConfig();
     const liteCached = await isLiteModelCached();
@@ -555,7 +556,7 @@ async function updateSepUI() {
     const cached = await isModelCached();
     const speed = (await hasWebGPU()) ? "Usually 1–3 minutes on this browser." : "This browser has no GPU support, so it runs on the CPU and can take 10+ minutes. Chrome or Edge on a laptop is fastest.";
     $("#sepNote").textContent = phoneBlocked
-      ? (liteCached ? "AI model ready. " : `First time only: downloads the AI model (~${SPLEETER.mb} MB). `) + "Usually about a minute for a 4-minute song."
+      ? `Clean: ${cleanCached ? "model ready" : `~${MDX.mb} MB download`}, best quality, several minutes on a phone (fast if your browser supports GPU). Quick: ${liteCached ? "model ready" : `~${SPLEETER.mb} MB`}, about a minute. Keep this tab open while it runs.`
       : (cached ? "4-stem model ready. " : `4 stems: first time only, downloads the AI model (~${MODEL_SIZE_MB} MB). `) + speed
         + (LOW_MEMORY ? " ⚠️ Needs 1–2 GB of free memory." : "")
         + ` Clean: ~${MDX.mb} MB, best quality, about as long as 4 stems. Quick: ~${SPLEETER.mb} MB, about a minute, works on phones.`;
