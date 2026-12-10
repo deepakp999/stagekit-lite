@@ -23,9 +23,20 @@ function hfUpstream(pathname) {
   return `https://huggingface.co/${m[1]}/resolve/${m[2]}/${m[3]}`;
 }
 
+// Campaign links: stagekit.lumivoxx.com/ig, /wa ... open the normal app but keep that path,
+// so each campaign shows up as its own page in Cloudflare Web Analytics.
+const CAMPAIGNS = new Set(["/ig", "/insta", "/wa", "/yt", "/fb", "/qr", "/x", "/friends"]);
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (CAMPAIGNS.has(url.pathname.replace(/\/$/, "").toLowerCase())) {
+      if (url.pathname.endsWith("/")) return Response.redirect(url.origin + url.pathname.slice(0, -1) + url.search, 301);
+      const home = await env.ASSETS.fetch(new Request(new URL("/", url), request));
+      const res = new Response(home.body, home);
+      res.headers.set("Cache-Control", "no-cache");
+      return res;
+    }
     const upstream = MODELS[url.pathname] || hfUpstream(url.pathname);
     if (!upstream) return env.ASSETS.fetch(request);
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
