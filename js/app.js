@@ -625,14 +625,17 @@ async function startSeparation(mode = "full") {
     let level = 0;
     try {
       level = +(localStorage.getItem(LEVEL_KEY) || 0);
-      if (localStorage.getItem(CRASH_KEY)) { level = Math.min(2, level + 1); localStorage.setItem(LEVEL_KEY, String(level)); }
+      var crashedLast = !!localStorage.getItem(CRASH_KEY);
+      // Phones remember (their GPU memory won't grow); computers only skip the GPU for the one run after a crash
+      // (a driver hiccup shouldn't lock a laptop onto the CPU).
+      if (crashedLast && IS_MOBILE) { level = Math.min(2, level + 1); localStorage.setItem(LEVEL_KEY, String(level)); }
       localStorage.setItem(CRASH_KEY, "1");
     } catch {}
     // iPhone/iPad Safari can't fit 64-frame pieces on the GPU (tested), so start them at 32.
     const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     if (IOS) level = Math.max(level, 1);
     if (IS_MOBILE) { cleanFrames = level === 0 ? 64 : 32; cleanCpuOnly = level >= 2; }
-    else cleanCpuOnly = level >= 1; // desktop: one crash -> CPU
+    else cleanCpuOnly = !!crashedLast;
   }
   const job = separate(song.tracks[0].blob, sepStatus, mode, { cpuOnly: cleanCpuOnly, small: IS_MOBILE, frames: cleanFrames });
   sepJob = { songId: song.id, title: song.title, job };
