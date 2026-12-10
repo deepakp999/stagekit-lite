@@ -520,6 +520,9 @@ async function syncWakeLock() {
   } catch { wakeLock = null; } // e.g. battery saver on; not critical
 }
 setInterval(syncWakeLock, 2000);
+// A refresh or closing the tab mid-split is not a crash: clear the marker so the next Clean run keeps the GPU.
+// (When the phone kills the page for memory, this never runs, so real crashes are still caught.)
+addEventListener("pagehide", () => { try { localStorage.removeItem("skl-clean-running-v5"); } catch {} });
 document.addEventListener("visibilitychange", syncWakeLock);
 
 function okOnThisDevice(what, mb) {
