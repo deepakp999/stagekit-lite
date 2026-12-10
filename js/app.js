@@ -612,7 +612,7 @@ async function startSeparation(mode = "full") {
   const song = current;
   // Phones step down if a Clean run gets killed (page reloaded mid-run = out of GPU memory), and remember it:
   // level 0 = GPU, 64-frame pieces (fastest) -> 1 = GPU, 32-frame pieces (1/8 memory) -> 2 = CPU.
-  const CRASH_KEY = "skl-clean-running-v4", LEVEL_KEY = "skl-clean-level-v4";
+  const CRASH_KEY = "skl-clean-running-v5", LEVEL_KEY = "skl-clean-level-v5";
   let cleanCpuOnly = false, cleanFrames = 256;
   if (mode === "clean") {
     let level = 0;
@@ -666,7 +666,7 @@ async function startSeparation(mode = "full") {
       toast(`${msg} (Details: ${e.message.slice(0, 160)})`);
     }
   } finally {
-    if (mode === "clean") { try { localStorage.removeItem("skl-clean-running-v4"); } catch {} }
+    if (mode === "clean") { try { localStorage.removeItem("skl-clean-running-v5"); } catch {} }
     updateSepUI();
   }
 }
