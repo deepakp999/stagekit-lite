@@ -58,7 +58,7 @@ async function renderLibrary() {
   const modelBytes = await modelCacheBytes(models);
   const mb = (b) => (b < 1e6 && b > 0 ? "<1" : (b / 1e6).toFixed(0)) + " MB";
   $("#storage").textContent = songs.length || modelBytes
-    ? `Stored in this browser: songs ${mb(songBytes)} · AI models ${mb(modelBytes)}`
+    ? `On this device: songs ${mb(songBytes)} · AI ${mb(modelBytes)}`
     : "";
   $("#clearModels").hidden = !models.length || !!sepJob || !!lyrJob;
   $("#clearSongs").hidden = !songs.length || !!sepJob || !!lyrJob;
@@ -407,6 +407,7 @@ async function openSong(id) {
     clearLoop();
     $("#empty").hidden = true;
     $("#player").hidden = false;
+    showView("player");
     $("#title").textContent = current.title;
     $("#key").value = st.semitones || 0;
     $("#tempo").value = Math.round((st.tempo || 1) * 100);
@@ -430,6 +431,7 @@ function closeSong() {
   current = null;
   $("#player").hidden = true;
   $("#empty").hidden = false;
+  showView("songs");
 }
 
 function renameSong() {
@@ -537,34 +539,34 @@ async function updateSepUI() {
   const single = current && current.tracks.length === 1;
   $("#sepProgress").hidden = !running;
   $("#sepPanel").hidden = running || !single;
-  $("#unsplit").hidden = running || !current?.original;
+  $("#unsplit").hidden = true;
+  $("#unsplitBtn").hidden = running || !current?.original;
   if (single && !running) {
     // Phones: the 180 MB 4-stem model doesn't fit in a phone browser's memory, so it's behind "Try it anyway".
     const phoneBlocked = IS_MOBILE && !sepPhoneOverride;
     $("#sepBtn").hidden = phoneBlocked;
     $("#sepCleanBtn").hidden = false; // phones get the half-size (fp16) model in short pieces
     $("#sepPhone").hidden = !phoneBlocked;
-    $("#sepLiteBtn").className = "btn";
-    $("#sepCleanBtn").className = "btn primary";
-    $("#sepDesc").innerHTML = phoneBlocked
-      ? "Separate the <b>vocals</b> from the <b>music</b> to sing along to the backing track or practise the vocal line. Runs on your phone; nothing is uploaded."
-      : "Pick a split. <b>Clean</b> has the best vocal and music quality, <b>4 stems</b> also separates drums and bass, <b>Quick</b> is fastest. Runs on your computer; nothing is uploaded.";
     const liteCached = await isLiteModelCached();
-    $("#sepLiteBtn").textContent = `Quick vocals + music (${liteCached ? "ready" : `~${SPLEETER.mb} MB`})`;
     const cleanCached = await isCleanModelCached(IS_MOBILE);
-    const cleanMb = IS_MOBILE ? MDX.smallMb : MDX.mb;
-    $("#sepCleanBtn").textContent = `Clean vocals + music (${cleanCached ? "ready" : `~${cleanMb} MB`})`;
     const cached = await isModelCached();
     const gpu = await hasWebGPU();
-    const dl = (ready, mb) => (ready ? "ready" : `${mb} MB download, first time only`);
-    $("#sepNote").textContent = phoneBlocked
-      ? `Clean (${dl(cleanCached, MDX.smallMb)}): about 5 min for a 4-min song on a recent iPhone, 10–15 min on most Android phones. `
-        + `Quick (${dl(liteCached, SPLEETER.mb)}): about a minute. Keep this tab open while it runs.`
-      : (gpu
-        ? `Clean (${dl(cleanCached, MDX.mb)}) and 4 stems (${dl(cached, MODEL_SIZE_MB)}): a few minutes on a gaming or recent laptop, up to 15–20 min on older graphics. `
-        : `This browser has no GPU support, so Clean and 4 stems run on the CPU and can take 20+ min. Chrome or Edge is fastest. `)
-        + `Quick (${dl(liteCached, SPLEETER.mb)}): about a minute.`
-        + (LOW_MEMORY ? " ⚠️ Needs 1–2 GB of free memory." : "");
+    const size = (ready, mb) => (ready ? "ready" : `${mb} MB`);
+    const opt = (el, name, what, stars, time, sz, best) => {
+      el.className = best ? "opt best" : "opt";
+      el.innerHTML = `<b></b><span class="stars"></span><small></small>`;
+      el.querySelector("b").textContent = name;
+      el.querySelector(".stars").textContent = "★★★".slice(0, stars) + "☆☆☆".slice(stars);
+      el.querySelector("small").textContent = `${what} · ${time} · ${sz}`;
+      el.title = `${name}: ${what}`;
+    };
+    const slow = !gpu;
+    opt($("#sepCleanBtn"), "Clean", "Vocals + music", 3,
+      IS_MOBILE ? "~5–15 min" : slow ? "20+ min" : "few min", size(cleanCached, IS_MOBILE ? MDX.smallMb : MDX.mb), true);
+    opt($("#sepBtn"), "4 stems", "Vocals, drums, bass, other", 2,
+      slow ? "20+ min" : "5–20 min", size(cached, MODEL_SIZE_MB), false);
+    opt($("#sepLiteBtn"), "Quick", "Vocals + music", 1, "~1 min", size(liteCached, SPLEETER.mb), false);
+    $("#sepNote").textContent = slow && !IS_MOBILE ? "No GPU in this browser: Chrome or Edge is much faster." : "";
   }
 }
 
@@ -772,7 +774,7 @@ function renderChords() {
     strip.appendChild(b);
   });
   $("#chordStatus").textContent = a.source === "mix" && engine.tracks.length === 1
-    ? "Tip: chords are more accurate after “Separate stems”, which removes vocals and drums from the analysis."
+    ? "More accurate after a split."
     : "";
   updateChordNow(true);
 }
@@ -947,13 +949,18 @@ function renderLyrics() {
   for (const a of ["#lyrFind", "#lyrFind2"]) $(a).href = officialLyricsUrl(current.title);
 
   if (!L && !running) {
+    // Phones can't run the speech model reliably: lyrics are made on a computer and come over with the song.
+    $(".lyr-opts").hidden = IS_MOBILE;
+    $("#lyrStart").hidden = IS_MOBILE;
+    $("#lyrPhone").hidden = !IS_MOBILE;
+    $("#lyrPhone").textContent = "No lyrics yet. Make them on a computer, save the song to Google Drive, then open it here.";
     const busyElsewhere = lyrJob && lyrJob.songId !== current.id;
     $("#lyrStart").disabled = !!busyElsewhere;
     const hasVocals = engine.tracks.some((t) => /vocal|voice/i.test(t.name));
     refreshModelOptions();
     $("#lyrNote").textContent = busyElsewhere ? `Busy with “${lyrJob.title}”. Try again when it finishes.`
       : hasVocals ? "Using the Vocals stem for best accuracy."
-      : "Tip: click “Separate stems” first. Listening to the vocals alone gives much better lyrics.";
+      : "Split first for better lyrics.";
   }
   if (L) {
     const box = $("#lyricsLines");
@@ -1034,7 +1041,8 @@ const loopActive = () => loop.a !== null && loop.b !== null;
 
 function updateLabels() {
   const semis = +$("#key").value;
-  $("#keyLabel").textContent = semis === 0 ? "Original" : `${semis > 0 ? "+" : "−"}${Math.abs(semis)} semitone${Math.abs(semis) > 1 ? "s" : ""}`;
+  $("#keyLabel").textContent = semis === 0 ? "0" : `${semis > 0 ? "+" : "−"}${Math.abs(semis)}`;
+  $("#keyLabel").title = semis === 0 ? "Original key" : `${Math.abs(semis)} semitone${Math.abs(semis) > 1 ? "s" : ""} ${semis > 0 ? "up" : "down"}`;
   const tempo = +$("#tempo").value;
   $("#tempoLabel").textContent = `${tempo}%`;
   document.querySelectorAll("#speedChips .chip").forEach((c) => c.classList.toggle("on", +c.dataset.v === tempo));
@@ -1042,8 +1050,7 @@ function updateLabels() {
   $("#play").setAttribute("aria-label", engine.playing ? "Pause" : "Play");
 
   const d = engine.duration || 1;
-  $("#loopLabel").textContent = loopActive() ? `${fmt(loop.a)} → ${fmt(loop.b)}`
-    : loop.a !== null ? `From ${fmt(loop.a)} — set end` : loop.b !== null ? "Set start" : "Off";
+  $("#loopLabel").textContent = loopActive() ? `${fmt(loop.a)}–${fmt(loop.b)}` : "";
   $("#setA").classList.toggle("on", loop.a !== null);
   $("#setB").classList.toggle("on", loop.b !== null);
   const band = $("#loopBand");
@@ -1185,6 +1192,51 @@ $("#driveDisconnect").onclick = disconnectDrive;
 $("#driveSave").onclick = saveToDrive;
 if (matchMedia("(pointer: coarse)").matches) document.querySelectorAll(".pick-verb").forEach((e) => (e.textContent = "or tap to choose"));
 $("#helpBtn").onclick = () => $("#help").showModal();
+
+// ---------- layout: views, tabs, menu, dock ----------
+
+function showView(v) {
+  document.body.classList.toggle("view-songs", v === "songs");
+  document.body.classList.toggle("view-player", v === "player");
+  document.body.classList.toggle("has-song", !!current);
+  $("#dock").hidden = !current;
+  syncDockHeight();
+}
+$("#toSongs").onclick = () => showView("songs");
+
+let activeTab = "mix";
+function setTab(t) {
+  activeTab = t;
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === t));
+  document.querySelectorAll(".pane").forEach((p) => (p.hidden = p.dataset.pane !== t));
+  for (const [id, want] of [["#chordsToggle", t === "chords"], ["#lyricsToggle", t === "lyrics"]]) {
+    const box = $(id);
+    if (box.checked !== want) { box.checked = want; box.dispatchEvent(new Event("change")); }
+  }
+  try { localStorage.setItem("skl-tab", t); } catch {}
+}
+document.querySelectorAll(".tab").forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
+try { setTab(localStorage.getItem("skl-tab") || "mix"); } catch { setTab("mix"); }
+
+const menu = $("#moreMenu");
+$("#moreBtn").onclick = (e) => {
+  e.stopPropagation();
+  menu.hidden = !menu.hidden;
+  $("#moreBtn").setAttribute("aria-expanded", String(!menu.hidden));
+};
+menu.addEventListener("click", () => { menu.hidden = true; });
+document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".menuwrap")) menu.hidden = true; });
+
+const stepTempo = (d) => { const t = $("#tempo"); t.value = Math.min(150, Math.max(50, +t.value + d)); scheduleKeyTempo(); };
+$("#speedDown").onclick = () => stepTempo(-5);
+$("#speedUp").onclick = () => stepTempo(5);
+
+function syncDockHeight() {
+  const h = $("#dock").hidden ? 0 : $("#dock").offsetHeight;
+  document.documentElement.style.setProperty("--dock-h", `${h}px`);
+}
+new ResizeObserver(syncDockHeight).observe($("#dock"));
+addEventListener("resize", syncDockHeight);
 engine.onEnded = updateLabels;
 
 $("#export").onclick = async () => {

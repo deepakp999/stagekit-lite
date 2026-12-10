@@ -10,71 +10,98 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎚️</text></svg>">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
-  <header>
-    <div>
-      <h1>StageKit <span>Lite</span></h1>
-      <p class="tag">Change key · slow down · loop · mix stems — free, in your browser</p>
+<body class="view-songs">
+  <header class="topbar">
+    <button id="toSongs" class="iconbtn back" aria-label="My songs" title="My songs">‹</button>
+    <h1 class="brand">StageKit <span>Lite</span></h1>
+    <h2 id="title" class="songtitle" title="Tap to rename" tabindex="0"></h2>
+    <div class="menuwrap">
+      <button id="moreBtn" class="iconbtn" aria-label="More" aria-haspopup="menu" aria-expanded="false">⋯</button>
+      <div id="moreMenu" class="menu" role="menu" hidden>
+        <button id="rename" role="menuitem">✎ Rename</button>
+        <button id="export" role="menuitem">⬇ Download my mix</button>
+        <button id="driveSave" role="menuitem" hidden>☁️ Save to Drive</button>
+        <button id="saveSong" role="menuitem">💾 Save song file</button>
+        <button id="reset" role="menuitem">↺ Reset key &amp; speed</button>
+        <button id="unsplitBtn" role="menuitem" hidden>↩ Back to full mix</button>
+        <button id="helpBtn" role="menuitem">? Help</button>
+      </div>
     </div>
-    <button id="helpBtn" class="btn sm ghost" aria-haspopup="dialog">How it works</button>
   </header>
 
   <main>
-    <aside>
+    <aside id="songsView">
       <label class="btn primary upload">
         + Add song
         <input id="file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.zip,application/zip" multiple hidden>
       </label>
-      <h2 class="side-h">Your songs</h2>
       <ul id="library"></ul>
-      <p id="storage" class="muted small"></p>
-      <button id="clearModels" class="linkbtn small" hidden>Remove downloaded AI models</button>
-      <button id="clearSongs" class="linkbtn small danger" hidden>Clear all songs</button>
+
       <div id="driveBox" class="drive" hidden>
-        <h2 class="side-h">☁️ Google Drive</h2>
-        <p id="driveIntro" class="muted small">Keep split songs in your own Google Drive and open them on any device, e.g. split on your laptop, play on your phone at the gig.</p>
-        <button id="driveConnect" class="btn sm">Connect Google Drive</button>
-        <button id="drivePick" class="btn sm" hidden>📂 Choose songs from Drive</button>
-        <label id="driveDefaultRow" class="drive-toggle" hidden><input id="driveDefault" type="checkbox"> Save to Google Drive instead of Downloads</label>
+        <h3 class="side-h">☁️ Google Drive</h3>
+        <p id="driveIntro" class="muted small">Songs from your other devices</p>
+        <button id="driveConnect" class="btn sm">Connect</button>
         <ul id="driveList"></ul>
         <p id="driveStatus" class="muted small"></p>
-        <button id="driveDisconnect" class="linkbtn small" hidden>Disconnect Google Drive</button>
+        <button id="drivePick" class="linkbtn small" hidden>Choose other files…</button>
+        <label id="driveDefaultRow" class="drive-toggle" hidden><input id="driveDefault" type="checkbox"> Save to Drive, not Downloads</label>
+        <button id="driveDisconnect" class="linkbtn small" hidden>Disconnect</button>
+      </div>
+
+      <div class="housekeeping">
+        <p id="storage" class="muted small"></p>
+        <button id="clearModels" class="linkbtn small" hidden>Remove AI models</button>
+        <button id="clearSongs" class="linkbtn small danger" hidden>Clear all songs</button>
       </div>
       <div class="ad" data-slot="sidebar"></div>
+      <footer>
+        <p>Runs on your device. Use music you have the right to use.</p>
+        <p class="small"><a href="privacy.html">Privacy</a> · Key/tempo: <a href="https://github.com/cutterbl/SoundTouchJS" rel="noopener">SoundTouchJS</a> · Stems: <a href="https://github.com/facebookresearch/demucs" rel="noopener">HTDemucs</a> via <a href="https://github.com/timcsy/demucs-web" rel="noopener">demucs-web</a>, <a href="https://github.com/Anjok07/ultimatevocalremovergui" rel="noopener">UVR MDX-Net Inst HQ 3</a> by the Ultimate Vocal Remover team, <a href="https://github.com/deezer/spleeter" rel="noopener">Spleeter</a> via <a href="https://github.com/k2-fsa/sherpa-onnx" rel="noopener">sherpa-onnx</a> · Lyrics: <a href="https://github.com/openai/whisper" rel="noopener">Whisper</a> via <a href="https://github.com/huggingface/transformers.js" rel="noopener">Transformers.js</a> · <a href="https://github.com/deepakp999/stagekit-lite" rel="noopener">Source</a></p>
+      </footer>
     </aside>
 
     <section id="stage">
-      <!-- First screen -->
       <div id="empty">
         <label id="dropzone" class="dropzone" tabindex="0">
           <input id="file2" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.zip,application/zip" multiple hidden>
           <div class="dz-icon" aria-hidden="true">🎵</div>
-          <strong>Drop a song here</strong>
-          <span><span class="pick-verb">or click to choose</span> · MP3, WAV, FLAC, M4A, OGG</span>
-          <span class="muted small">Have separate stems? Drop them all at once. Saved a song from StageKit? Drop its <b>.stagekit.zip</b> to get everything back.</span>
+          <strong>Drop a song</strong>
+          <span class="muted"><span class="pick-verb">or click to choose</span></span>
         </label>
-
-        <ol class="steps">
-          <li><b>Add a song</b><span>It stays on your device — nothing is uploaded.</span></li>
-          <li><b>Make it fit you</b><span>Shift the key for your voice or slow it down to learn a part.</span></li>
-          <li><b>Practise</b><span>Loop a section, mute a stem and play along, export your mix.</span></li>
-        </ol>
-        <p class="muted small center">New: split any song into stems, see the chords, and write out the lyrics — all right in your browser.</p>
       </div>
 
-      <!-- Player -->
       <div id="player" hidden>
-        <div class="title-row">
-          <h2 id="title" title="Click to rename" tabindex="0"></h2>
-          <button id="rename" class="btn sm ghost" aria-label="Rename song">✎ Rename</button>
-          <label class="switch" title="Show the lyrics as the song plays">
-            <input id="lyricsToggle" type="checkbox"> <span>🎤 Lyrics</span>
-          </label>
-          <label class="switch" title="Show the chords as the song plays">
-            <input id="chordsToggle" type="checkbox"> <span>🎸 Show chords</span>
-          </label>
+        <nav class="tabs" role="tablist">
+          <button class="tab on" data-tab="mix" role="tab">🎚️ Mix</button>
+          <button class="tab" data-tab="chords" role="tab">🎸 Chords</button>
+          <button class="tab" data-tab="lyrics" role="tab">🎤 Lyrics</button>
+          <input id="chordsToggle" type="checkbox" hidden>
+          <input id="lyricsToggle" type="checkbox" hidden>
+        </nav>
+
+        <div class="pane" data-pane="mix">
+          <div id="tracks"></div>
+          <div id="sepPanel" class="sep" hidden>
+            <p class="sep-h">✨ Split into parts <span id="sepDesc" hidden></span></p>
+            <div class="sep-btns">
+              <button id="sepCleanBtn" class="opt"></button>
+              <button id="sepBtn" class="opt"></button>
+              <button id="sepLiteBtn" class="opt"></button>
+            </div>
+            <p id="sepNote" class="muted small"></p>
+            <p id="sepPhone" class="muted small" hidden>4 stems needs a computer. <button id="sepTryAnyway" class="linkbtn">Try anyway</button></p>
+          </div>
+          <div id="sepProgress" class="sep running" hidden>
+            <strong id="sepTitle">Separating…</strong>
+            <span id="sepDetail" class="muted small"></span>
+            <div class="pbar"><div id="sepBar"></div></div>
+            <button id="sepCancel" class="btn sm">Cancel</button>
+          </div>
+          <p id="unsplit" hidden></p>
+          <div class="ad" data-slot="content"></div>
         </div>
 
+        <div class="pane" data-pane="chords" hidden>
         <div id="chordPanel" class="chordpanel" hidden>
           <div class="chord-now">
             <div><span class="muted small">Now</span><strong id="chordNow">–</strong></div>
@@ -85,10 +112,12 @@
           <p id="chordStatus" class="muted small"></p>
         </div>
 
-        <div id="lyricsPanel" class="lyricspanel" hidden>
+        </div>
+
+        <div class="pane" data-pane="lyrics" hidden>
+          <div id="lyricsPanel" class="lyricspanel" hidden>
           <div id="lyricsSetup">
-            <strong>🎤 Lyrics</strong>
-            <p class="muted small">Write out the words from this song with an AI model that runs on your device. Nothing is uploaded, and the lyrics are kept only in this browser. Expect some mistakes; you can edit them afterwards.</p>
+            <p id="lyrPhone" class="muted" hidden></p>
             <div class="lyr-opts">
               <label>Song language
                 <select id="lyrLang">
@@ -137,6 +166,10 @@
           </div>
         </div>
 
+        </div>
+      </div>
+
+      <div id="dock" class="dock" hidden>
         <div class="timeline">
           <div class="bar" id="bar">
             <div class="loop-band" id="loopBand" hidden></div>
@@ -145,113 +178,60 @@
           </div>
           <div class="times mono"><span id="pos">0:00</span><span id="dur">0:00</span></div>
         </div>
-
         <div class="transport">
-          <button id="back" class="btn round" aria-label="Back 5 seconds" title="Back 5 s (←)">⟲ 5</button>
-          <button id="play" class="btn primary play" aria-label="Play" title="Play / pause (Space)">▶</button>
-          <button id="fwd" class="btn round" aria-label="Forward 5 seconds" title="Forward 5 s (→)">5 ⟳</button>
+          <button id="back" class="iconbtn" aria-label="Back 5 seconds" title="Back 5 s (←)">⟲5</button>
+          <button id="play" class="play" aria-label="Play" title="Play / pause (Space)">▶</button>
+          <button id="fwd" class="iconbtn" aria-label="Forward 5 seconds" title="Forward 5 s (→)">5⟳</button>
         </div>
-
-        <div class="cards">
-          <div class="card">
-            <div class="card-h"><span>Key</span><strong id="keyLabel">Original</strong></div>
-            <div class="stepper">
-              <button id="keyDown" class="btn" aria-label="Lower key by a semitone">− Lower</button>
-              <input id="key" type="range" min="-6" max="6" step="1" value="0" aria-label="Key shift in semitones">
-              <button id="keyUp" class="btn" aria-label="Raise key by a semitone">Higher +</button>
+        <div class="minis">
+          <div class="mini">
+            <span class="mini-l">Key</span>
+            <div class="mini-c">
+              <button id="keyDown" aria-label="Key down">−</button>
+              <strong id="keyLabel">0</strong>
+              <button id="keyUp" aria-label="Key up">+</button>
             </div>
-            <p class="muted small">Each step is one semitone. Tip for singers: go down if the high notes strain.</p>
           </div>
-
-          <div class="card">
-            <div class="card-h"><span>Speed</span><strong id="tempoLabel">100%</strong></div>
-            <div class="chips" id="speedChips">
-              <button class="chip" data-v="50">50%</button>
-              <button class="chip" data-v="75">75%</button>
-              <button class="chip" data-v="90">90%</button>
-              <button class="chip" data-v="100">100%</button>
-              <button class="chip" data-v="110">110%</button>
+          <div class="mini">
+            <span class="mini-l">Speed</span>
+            <div class="mini-c">
+              <button id="speedDown" aria-label="Slower">−</button>
+              <strong id="tempoLabel">100%</strong>
+              <button id="speedUp" aria-label="Faster">+</button>
             </div>
-            <input id="tempo" type="range" min="50" max="150" step="5" value="100" aria-label="Speed percent">
-            <p class="muted small">Slowing down doesn't change the pitch.</p>
           </div>
-
-          <div class="card">
-            <div class="card-h"><span>Loop a section</span><strong id="loopLabel">Off</strong></div>
-            <div class="chips">
-              <button id="setA" class="chip" title="Set loop start (A)">Set start</button>
-              <button id="setB" class="chip" title="Set loop end (B)">Set end</button>
-              <button id="clearLoop" class="chip" title="Clear loop">Clear</button>
+          <div class="mini">
+            <span class="mini-l">Loop <em id="loopLabel"></em></span>
+            <div class="mini-c">
+              <button id="setA" title="Loop start (A)">A</button>
+              <button id="setB" title="Loop end (B)">B</button>
+              <button id="clearLoop" title="Clear loop" aria-label="Clear loop">✕</button>
             </div>
-            <p class="muted small">Press <kbd>A</kbd> at the start of the tricky part and <kbd>B</kbd> at the end.</p>
           </div>
         </div>
-
-        <div class="mixer-h">
-          <h3>Mixer</h3>
-          <div class="chips">
-            <button id="reset" class="chip">Reset key &amp; speed</button>
-            <button id="export" class="chip strong">⬇ Download my version</button>
-            <button id="driveSave" class="chip" hidden title="Save this song with its stems, chords and lyrics to your Google Drive">☁️ Save to Drive</button>
-            <button id="saveSong" class="chip" title="One file with the song, its stems, chords, lyrics and settings. Add it back any time.">💾 Save song + stems</button>
-          </div>
-        </div>
-        <div id="tracks"></div>
-        <div id="sepPanel" class="sep" hidden>
-          <div class="sep-text">
-            <strong>✨ Split into stems</strong>
-            <span id="sepDesc">Separate this song into <b>Vocals</b>, <b>Drums</b>, <b>Bass</b> and <b>Other</b> so you can mute any part and play or sing along. Runs on your device.</span>
-            <span id="sepNote" class="muted small"></span>
-          </div>
-          <div class="sep-btns">
-            <button id="sepCleanBtn" class="btn primary" title="Best vocal / music quality (UVR MDX-Net)">Clean vocals + music</button>
-            <button id="sepBtn" class="btn">4 stems (vocals, drums, bass, other)</button>
-            <button id="sepLiteBtn" class="btn" title="Fastest, smallest download, works on phones">Quick vocals + music</button>
-          </div>
-          <p id="sepPhone" class="sep-phone" hidden>📱 4 stems (drums, bass…) needs a laptop: on most phones the page runs out of memory. <button id="sepTryAnyway" class="linkbtn">Try it anyway</button></p>
-        </div>
-        <div id="sepProgress" class="sep running" hidden>
-          <div class="sep-text">
-            <strong id="sepTitle">Separating…</strong>
-            <span id="sepDetail" class="muted small"></span>
-            <div class="pbar"><div id="sepBar"></div></div>
-            <span class="muted small">You can keep listening. Keep this tab open until it finishes.</span>
-          </div>
-          <button id="sepCancel" class="btn">Cancel</button>
-        </div>
-        <p id="unsplit" class="muted small" hidden>Stems made by StageKit Lite · <button id="unsplitBtn" class="linkbtn">Go back to the full mix</button></p>
+        <input id="key" type="range" min="-6" max="6" step="1" value="0" hidden>
+        <input id="tempo" type="range" min="50" max="150" step="5" value="100" hidden>
+        <div id="speedChips" hidden></div>
       </div>
-
-      <div class="ad" data-slot="content"></div>
     </section>
   </main>
 
   <dialog id="help">
-    <h2>How StageKit Lite works</h2>
+    <h2>Help</h2>
     <ul>
-      <li><b>Private:</b> songs are processed and stored only in this browser. Clearing site data removes them.</li>
-      <li><b>Key:</b> shifts every track up or down in semitones without changing speed.</li>
-      <li><b>Speed:</b> 50–150% without changing the key.</li>
-      <li><b>Loop:</b> set a start and end to repeat a section while you practise.</li>
-      <li><b>Vocals + music only:</b> a lighter split (about 52 MB, works on phones) into just the singing and everything else, which is all you need for karaoke or to sing along. It also makes lyrics more accurate.</li>
-      <li><b>Split into stems:</b> separates a full song into vocals, drums, bass and other using an AI model that runs on your device. The model (~180 MB) downloads once. With a graphics card (WebGPU) a song takes about a minute or two; on CPU only it can take 10 minutes or more.</li>
-      <li><b>Chords (optional):</b> turn on <b>Show chords</b> to see the current and next chord and the song's key. Chords follow your key change. They're detected automatically as simple major/minor chords, so treat them as a guide.</li>
-      <li><b>Lyrics (optional):</b> turn on <b>Lyrics</b> to write out the words with an AI model on your device (Whisper). It works best after <b>Split into stems</b>, because it listens to the vocals only. You can edit any line, and <b>Find official lyrics</b> searches a licensed lyrics site.</li>
-      <li><b>Mixer:</b> <b>M</b> mutes a track, <b>S</b> plays only the tracks you solo.</li>
-      <li><b>Download:</b> saves the mix you hear (key, speed, volumes) as a WAV file.</li>
+      <li><b>Key ±</b> changes pitch, <b>Speed ±</b> changes tempo. Each works without affecting the other.</li>
+      <li><b>A</b> / <b>B</b> sets a loop, <b>✕</b> clears it.</li>
+      <li><b>Split</b> separates the song into parts. <b>M</b> mutes a part, <b>S</b> plays only that part.</li>
+      <li><b>Chords</b> and <b>Lyrics</b> follow the song as it plays. Lyrics are made on a computer.</li>
+      <li><b>⋯</b> menu: download your mix, save the song to Drive or as a file.</li>
+      <li>Everything stays on your device.</li>
     </ul>
-    <h3>Keyboard shortcuts</h3>
-    <p><kbd>Space</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> skip 5 s · <kbd>↑</kbd>/<kbd>↓</kbd> key · <kbd>A</kbd>/<kbd>B</kbd> loop · <kbd>Esc</kbd> clear loop</p>
+    <p class="muted small"><kbd>Space</kbd> play · <kbd>←</kbd><kbd>→</kbd> 5 s · <kbd>↑</kbd><kbd>↓</kbd> key · <kbd>A</kbd><kbd>B</kbd> loop</p>
     <form method="dialog"><button class="btn primary">Got it</button></form>
   </dialog>
 
   <div id="busy" class="busy" hidden role="status"><span class="spin" aria-hidden="true"></span><span id="busyText"></span></div>
   <div id="toast" class="toast" hidden role="alert"></div>
-
-  <footer>
-    <p>Everything is processed on your device. Only use music you have the right to use.</p>
-    <p class="small"><a href="privacy.html">Privacy</a> · Key/tempo: <a href="https://github.com/cutterbl/SoundTouchJS" rel="noopener">SoundTouchJS</a> · Stems: <a href="https://github.com/facebookresearch/demucs" rel="noopener">HTDemucs</a> via <a href="https://github.com/timcsy/demucs-web" rel="noopener">demucs-web</a>, <a href="https://github.com/Anjok07/ultimatevocalremovergui" rel="noopener">UVR MDX-Net Inst HQ 3</a> by the Ultimate Vocal Remover team, <a href="https://github.com/deezer/spleeter" rel="noopener">Spleeter</a> via <a href="https://github.com/k2-fsa/sherpa-onnx" rel="noopener">sherpa-onnx</a> · Lyrics: <a href="https://github.com/openai/whisper" rel="noopener">Whisper</a> via <a href="https://github.com/huggingface/transformers.js" rel="noopener">Transformers.js</a> · <a href="https://github.com/deepakp999/stagekit-lite" rel="noopener">Source</a></p>
-  </footer>
 
   <script type="module" src="js/app.js"></script>
 </body>
