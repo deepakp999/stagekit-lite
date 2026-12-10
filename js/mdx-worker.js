@@ -70,7 +70,11 @@ self.onmessage = async (e) => {
         backend = "webgpu";
       } catch (err) { console.warn("WebGPU failed, using CPU:", err); }
     }
-    session ??= await ort.InferenceSession.create(bytes, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+    // CPU: skip ORT's memory arena and pattern planning, which hold extra copies; phones need the headroom.
+    session ??= await ort.InferenceSession.create(bytes, {
+      executionProviders: ["wasm"], graphOptimizationLevel: cpuOnly ? "basic" : "all",
+      enableCpuMemArena: !cpuOnly, enableMemPattern: !cpuOnly,
+    });
     bytes = null;
     const inputName = session.inputNames[0], outputName = session.outputNames[0];
 

@@ -615,8 +615,12 @@ async function startSeparation(mode = "full") {
   const CRASH_KEY = "skl-clean-running";
   let cleanCpuOnly = false;
   if (mode === "clean") {
-    try { cleanCpuOnly = !!localStorage.getItem(CRASH_KEY); localStorage.setItem(CRASH_KEY, "1"); } catch {}
-    if (cleanCpuOnly) toast("The last run stopped unexpectedly, so this one uses the CPU (slower, but uses less memory).");
+    // iPhones/iPads: Safari's GPU path needs far more memory to start this model than the tab is allowed.
+    const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    let crashed = false;
+    try { crashed = !!localStorage.getItem(CRASH_KEY); localStorage.setItem(CRASH_KEY, "1"); } catch {}
+    cleanCpuOnly = crashed || IOS;
+    if (crashed) toast("The last run stopped unexpectedly, so this one uses the CPU (slower, but uses less memory).");
   }
   const job = mode.startsWith("pro")
     ? proSeparate(song.tracks[0].blob, mode === "pro6" ? "6stems" : "4stems", sepStatus)
