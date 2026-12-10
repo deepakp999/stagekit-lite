@@ -40,6 +40,7 @@
         <button id="saveSong" class="needs-song" role="menuitem">💾 Save song file</button>
         <button id="reset" class="needs-song" role="menuitem">↺ Reset key &amp; speed</button>
         <button id="unsplitBtn" class="needs-song" role="menuitem" hidden>↩ Back to full mix</button>
+        <button id="aiBtn" role="menuitem">🧠 How the AI works</button>
         <a id="starBtn" class="menulink" role="menuitem" href="https://github.com/deepakp999/stagekit-lite" target="_blank" rel="noopener">⭐ Star on GitHub <span id="starCount"></span></a>
         <button id="helpBtn" role="menuitem">? Help</button>
       </div>
@@ -261,6 +262,35 @@
     </ul>
     <p>Questions or ideas? <a href="mailto:hey@lumivoxx.com">hey@lumivoxx.com</a></p>
     <p class="muted small"><kbd>Space</kbd> play · <kbd>←</kbd><kbd>→</kbd> 5 s · <kbd>↑</kbd><kbd>↓</kbd> key · <kbd>A</kbd><kbd>B</kbd> loop</p>
+    <form method="dialog"><button class="btn primary">Got it</button></form>
+  </dialog>
+
+  <dialog id="aiInfo" class="aiinfo">
+    <h2 tabindex="-1">🧠 AI that runs on your device</h2>
+    <p class="lead">The AI models download once into your browser and run on your own phone or computer, on its graphics chip (GPU) when it can. Your songs are never uploaded.</p>
+
+    <div class="aisteps">
+      <div><b>1 · Download once</b><span>The model is saved in your browser, so the next time it starts instantly and works offline.</span></div>
+      <div><b>2 · Runs here</b><span>Your browser feeds the song through the model in small pieces using WebGPU, or the CPU.</span></div>
+      <div><b>3 · Stays here</b><span>Results are saved in this browser, or in your own Google Drive if you choose.</span></div>
+    </div>
+
+    <h3>What each part does</h3>
+    <div class="aicards">
+      <div><b>✨ Split</b><span><b>Clean</b>: UVR MDX-Net predicts the music; vocals are what's left. <b>4 stems</b>: Meta's HTDemucs separates vocals, drums, bass and other. <b>Quick</b>: Deezer's Spleeter, small and fast.</span></div>
+      <div><b>🎸 Chords</b><span>Audio analysis matches the notes sounding at each moment to chord shapes and finds the song's key. Works best after a split.</span></div>
+      <div><b>🎤 Lyrics</b><span>OpenAI's Whisper listens to the vocals and writes out the words with timings, in your song's language.</span></div>
+      <div><b>🎚️ Key &amp; speed</b><span>Signal processing (not AI) changes the pitch without changing the speed, and the speed without changing the pitch.</span></div>
+    </div>
+
+    <h3>How it helps musicians</h3>
+    <div class="aicards">
+      <div><b>🎤 Singers</b><span>Turn off the vocals for karaoke, or move the key to fit your voice.</span></div>
+      <div><b>🎹 Players</b><span>Mute your instrument and play along with the band, or solo it to hear the part clearly.</span></div>
+      <div><b>📚 Learners</b><span>Slow a hard passage down, loop it, and follow the chords and lyrics.</span></div>
+      <div><b>🎶 Bands &amp; teachers</b><span>Make practice tracks without a studio, and share them as a file or via Drive.</span></div>
+    </div>
+    <p class="muted small">AI can make mistakes: stems may have faint leftovers, chords are a guide, and lyrics may need a quick edit.</p>
     <form method="dialog"><button class="btn primary">Got it</button></form>
   </dialog>
 

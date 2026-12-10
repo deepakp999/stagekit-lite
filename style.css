@@ -274,3 +274,16 @@ a.opt { text-decoration: none; color: inherit; display: flex; }
 #starCount { color: var(--muted); font-size: .85em; }
 .ghstar { display: block; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; text-align: center; text-decoration: none; color: var(--text); font-size: .9rem; background: var(--card); }
 .ghstar:hover { border-color: var(--accent); }
+/* How the AI works */
+.aiinfo { max-width: 640px; width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+.aiinfo h2 { margin: 0 0 8px; }
+.aiinfo h3 { margin: 18px 0 8px; font-size: 1rem; }
+.aiinfo .lead { margin: 0 0 14px; color: var(--muted); line-height: 1.5; }
+.aisteps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.aisteps div, .aicards div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.aisteps b, .aicards > div > b { color: var(--accent); }
+.aisteps span, .aicards span { font-size: .88rem; color: var(--muted); line-height: 1.45; }
+.aicards span b { color: var(--text); }
+.aicards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.aiinfo form { margin-top: 14px; }
+@media (max-width: 560px) { .aisteps, .aicards { grid-template-columns: 1fr; } }

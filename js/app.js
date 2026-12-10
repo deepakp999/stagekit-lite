@@ -1298,6 +1298,7 @@ $("#driveDisconnect").onclick = disconnectDrive;
 $("#driveSave").onclick = saveToDrive;
 if (matchMedia("(pointer: coarse)").matches) document.querySelectorAll(".pick-verb").forEach((e) => (e.textContent = "or tap to choose"));
 $("#helpBtn").onclick = () => $("#help").showModal();
+$("#aiBtn").onclick = () => { const d = $("#aiInfo"); d.showModal(); d.scrollTop = 0; d.querySelector("h2").focus?.(); };
 
 // ---------- layout: views, tabs, menu, dock ----------
 
