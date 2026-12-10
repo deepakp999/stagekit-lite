@@ -268,3 +268,9 @@ a.opt { text-decoration: none; color: inherit; display: flex; }
 .themebtn { margin-left: auto; width: 38px; height: 38px; border-radius: 999px; border: 1px solid var(--line); background: var(--btn); cursor: pointer; font-size: 1.05rem; display: grid; place-items: center; flex: none; }
 .themebtn:hover { border-color: var(--accent); }
 .themebtn + .menuwrap { margin-left: 8px; }
+.menu .menulink { padding: 11px 12px; border-radius: 8px; color: var(--text); text-decoration: none; }
+.menu .menulink:hover { background: var(--btn2); }
+#starCount:not(:empty)::before { content: "· "; color: var(--muted); }
+#starCount { color: var(--muted); font-size: .85em; }
+.ghstar { display: block; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; text-align: center; text-decoration: none; color: var(--text); font-size: .9rem; background: var(--card); }
+.ghstar:hover { border-color: var(--accent); }

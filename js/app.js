@@ -1310,6 +1310,21 @@ function showView(v) {
 }
 $("#toSongs").onclick = () => showView("songs");
 
+// GitHub star count for the menu (cached for a day; the public API allows 60 calls/hour per visitor).
+(async () => {
+  try {
+    const c = JSON.parse(localStorage.getItem("skl-stars") || "null");
+    let n = c && Date.now() - c.t < 864e5 ? c.n : null;
+    if (n == null) {
+      const r = await fetch("https://api.github.com/repos/deepakp999/stagekit-lite");
+      if (!r.ok) return;
+      n = (await r.json()).stargazers_count;
+      localStorage.setItem("skl-stars", JSON.stringify({ n, t: Date.now() }));
+    }
+    if (n > 0) $("#starCount").textContent = n;
+  } catch {}
+})();
+
 function applyTheme(t) {
   document.documentElement.dataset.theme = t;
   $("#themeBtn").textContent = t === "light" ? "🌙" : "☀️";

@@ -3,7 +3,11 @@
 **A free practice tool for musicians and singers that runs entirely in your browser.**
 Split any song into vocals, drums, bass and other with an AI model that runs on your device, change the key to suit your voice, slow it down to learn a part, loop a tricky section, and download your own version. No sign-up, no uploads: your audio never leaves your device.
 
-**Live site:** https://stagekit.lumivoxx.com
+**▶ Try it:** https://stagekit.lumivoxx.com · free, no sign-up, works on phones
+
+[![StageKit Lite: remove vocals, change key, slow down, chords and lyrics](og.jpg)](https://stagekit.lumivoxx.com)
+
+If StageKit helps you practise, please ⭐ **star this repo**: it helps other musicians find it.
 
 ---
 
