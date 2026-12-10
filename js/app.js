@@ -1311,7 +1311,8 @@ $("#toSongs").onclick = () => showView("songs");
 
 function applyTheme(t) {
   document.documentElement.dataset.theme = t;
-  $("#themeBtn").textContent = t === "light" ? "🌙 Dark mode" : "☀️ Light mode";
+  $("#themeBtn").textContent = t === "light" ? "🌙" : "☀️";
+  $("#themeBtn").setAttribute("aria-label", t === "light" ? "Switch to dark mode" : "Switch to light mode");
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t === "light" ? "#f5f6f8" : "#0f1115");
 }
 applyTheme(document.documentElement.dataset.theme || "dark");
