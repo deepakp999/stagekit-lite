@@ -14,7 +14,7 @@ uvr-mdx-inst-hq3-fp16.onnx.part0 / .part1
 
   MIT License
 
-  Copyright (c) 2022 Anjok07 (Ultimate Vocal Remover)
+  Copyright (c) Anjok07 and the Ultimate Vocal Remover contributors
 
   Permission is hereby granted, free of charge, to any person obtaining a copy
   of this software and associated documentation files (the "Software"), to deal
