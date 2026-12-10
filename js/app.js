@@ -610,18 +610,21 @@ async function startSeparation(mode = "full") {
   if (mode === "clean" && !okOnThisDevice("Clean vocals + music", (await isCleanModelCached(IS_MOBILE)) ? 0 : (IS_MOBILE ? MDX.smallMb : MDX.mb))) return;
   if (mode === "full" && !okOnThisDevice("Splitting into 4 stems", (await isModelCached()) ? 0 : MODEL_SIZE_MB)) return;
   const song = current;
-  // If a Clean run on the GPU was killed (the page reloaded mid-run: the phone ran out of GPU memory),
-  // remember it for this device and use the CPU from then on. Slower, but it finishes.
-  const CRASH_KEY = "skl-clean-running-t32", GPU_BAD = "skl-clean-gpu-bad-t32";
-  let cleanCpuOnly = false;
+  // Phones step down if a Clean run gets killed (page reloaded mid-run = out of GPU memory), and remember it:
+  // level 0 = GPU, 64-frame pieces (fastest) -> 1 = GPU, 32-frame pieces (1/8 memory) -> 2 = CPU.
+  const CRASH_KEY = "skl-clean-running-v4", LEVEL_KEY = "skl-clean-level-v4";
+  let cleanCpuOnly = false, cleanFrames = 256;
   if (mode === "clean") {
+    let level = 0;
     try {
-      if (localStorage.getItem(CRASH_KEY)) localStorage.setItem(GPU_BAD, "1");
-      cleanCpuOnly = !!localStorage.getItem(GPU_BAD);
+      level = +(localStorage.getItem(LEVEL_KEY) || 0);
+      if (localStorage.getItem(CRASH_KEY)) { level = Math.min(2, level + 1); localStorage.setItem(LEVEL_KEY, String(level)); }
       localStorage.setItem(CRASH_KEY, "1");
     } catch {}
+    if (IS_MOBILE) { cleanFrames = level === 0 ? 64 : 32; cleanCpuOnly = level >= 2; }
+    else cleanCpuOnly = level >= 1; // desktop: one crash -> CPU
   }
-  const job = separate(song.tracks[0].blob, sepStatus, mode, { cpuOnly: cleanCpuOnly, small: IS_MOBILE });
+  const job = separate(song.tracks[0].blob, sepStatus, mode, { cpuOnly: cleanCpuOnly, small: IS_MOBILE, frames: cleanFrames });
   sepJob = { songId: song.id, title: song.title, job };
   updateSepUI();
   try {
@@ -660,7 +663,7 @@ async function startSeparation(mode = "full") {
       toast(`${msg} (Details: ${e.message.slice(0, 160)})`);
     }
   } finally {
-    if (mode === "clean") { try { localStorage.removeItem("skl-clean-running-t32"); } catch {} }
+    if (mode === "clean") { try { localStorage.removeItem("skl-clean-running-v4"); } catch {} }
     updateSepUI();
   }
 }

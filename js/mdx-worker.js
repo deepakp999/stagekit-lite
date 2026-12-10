@@ -50,8 +50,8 @@ async function gpuAdapter() {
 
 self.onmessage = async (e) => {
   if (e.data?.type !== "run") return;
-  const { left, right, cpuOnly, small } = e.data;
-  setFrames(small ? 32 : 256);
+  const { left, right, cpuOnly, small, frames } = e.data;
+  setFrames(frames || 256);
   const len = left.length;
   let step = "engine";
   try {
