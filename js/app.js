@@ -612,7 +612,7 @@ async function startSeparation(mode = "full") {
   const song = current;
   // If the last Clean run never finished (the page was killed, usually the phone's GPU running out of memory),
   // run this one on the CPU: slower, but it fits.
-  const CRASH_KEY = "skl-clean-running";
+  const CRASH_KEY = "skl-clean-running-fp16";
   let cleanCpuOnly = false;
   if (mode === "clean") {
     // iPhones/iPads: Safari's GPU path needs far more memory to start this model than the tab is allowed.
@@ -660,7 +660,7 @@ async function startSeparation(mode = "full") {
       toast(`${msg} (Details: ${e.message.slice(0, 160)})`);
     }
   } finally {
-    if (mode === "clean") { try { localStorage.removeItem("skl-clean-running"); } catch {} }
+    if (mode === "clean") { try { localStorage.removeItem("skl-clean-running-fp16"); } catch {} }
     updateSepUI();
   }
 }
