@@ -53,45 +53,82 @@ function unzipStored(buf) {
 
 /**
  * Run Pro separation. model: "4stems" | "6stems".
+ * Uploads the song (POST /jobs -> job id), then polls GET /jobs/{id} until the ZIP of stems comes back.
  * Returns { promise, cancel }. promise -> { stems: [{name, blob}], meta }.
  */
 export function proSeparate(blob, model, onStatus) {
   const cfg = proConfig();
-  const xhr = new XMLHttpRequest();
-  const promise = new Promise((resolve, reject) => {
-    if (!cfg) return reject(new Error("Pro isn't set up on this device"));
-    xhr.open("POST", `${cfg.url}/separate?model=${encodeURIComponent(model)}`);
-    xhr.setRequestHeader("Authorization", `Bearer ${cfg.key}`);
+  let xhr = null, cancelled = false, timer = null;
+  const auth = cfg ? { Authorization: `Bearer ${cfg.key}` } : {};
+
+  const request = (method, path, body, onUp, onDown) => new Promise((resolve, reject) => {
+    xhr = new XMLHttpRequest();
+    xhr.open(method, cfg.url + path);
+    for (const [k, v] of Object.entries(auth)) xhr.setRequestHeader(k, v);
     xhr.responseType = "arraybuffer";
-    xhr.timeout = 15 * 60 * 1000;
-    let uploaded = false;
-    xhr.upload.onprogress = (e) => onStatus({ phase: "upload", loaded: e.loaded, total: e.total || blob.size });
-    xhr.upload.onload = () => { uploaded = true; onStatus({ phase: "gpu" }); };
-    xhr.onprogress = (e) => { if (uploaded) onStatus({ phase: "download", loaded: e.loaded, total: e.total }); };
-    xhr.onerror = () => reject(new Error("Couldn't reach the Pro service. Check your connection."));
-    xhr.ontimeout = () => reject(new Error("The Pro service took too long."));
+    xhr.timeout = 10 * 60 * 1000;
+    if (onUp) xhr.upload.onprogress = onUp;
+    if (onDown) xhr.onprogress = onDown;
+    xhr.onerror = () => reject(Object.assign(new Error("network"), { network: true }));
+    xhr.ontimeout = () => reject(Object.assign(new Error("network"), { network: true }));
     xhr.onabort = () => reject(new Error("cancelled"));
-    xhr.onload = () => {
-      if (xhr.status !== 200) {
-        let msg = `Pro service error (${xhr.status})`;
-        try { msg = JSON.parse(new TextDecoder().decode(xhr.response)).detail || msg; } catch {}
-        if (xhr.status === 405 || xhr.status === 404) msg = `The Pro URL looks wrong (${xhr.status}). Open the site with ?pro and paste the URL from "modal deploy", ending in .modal.run. Now set to: ${cfg.url}`;
-        return reject(new Error(xhr.status === 401 ? "Pro key not accepted. Open the site with ?pro to re-enter it." : msg));
-      }
-      try {
-        const files = unzipStored(xhr.response);
-        const meta = files["meta.json"] ? JSON.parse(new TextDecoder().decode(files["meta.json"])) : {};
-        const names = Object.keys(files).filter((n) => n.endsWith(".flac")).map((n) => n.slice(0, -5));
-        names.sort((a, b) => (ORDER.indexOf(a) + 99) % 99 - (ORDER.indexOf(b) + 99) % 99);
-        const stems = names.map((n) => ({
-          name: n[0].toUpperCase() + n.slice(1),
-          blob: new Blob([files[`${n}.flac`]], { type: "audio/flac" }),
-        }));
-        resolve({ stems, meta });
-      } catch (e) { reject(e); }
-    };
-    onStatus({ phase: "upload", loaded: 0, total: blob.size });
-    xhr.send(blob);
+    xhr.onload = () => resolve({ status: xhr.status, type: xhr.getResponseHeader("content-type") || "", body: xhr.response });
+    xhr.send(body);
   });
-  return { promise, cancel: () => xhr.abort() };
+
+  const errorFrom = (r) => {
+    if (r.status === 401) return "Pro key not accepted. Open the site with ?pro to re-enter it.";
+    if (r.status === 405 || (r.status === 404 && !/json/.test(r.type)))
+      return `The Pro URL looks wrong (${r.status}), or the service needs redeploying. Open the site with ?pro and check the URL. Now set to: ${cfg.url}`;
+    try { return JSON.parse(new TextDecoder().decode(r.body)).detail || `Pro service error (${r.status})`; } catch { return `Pro service error (${r.status})`; }
+  };
+  const sleep = (ms) => new Promise((res) => { timer = setTimeout(res, ms); });
+
+  const promise = (async () => {
+    if (!cfg) throw new Error("Pro isn't set up on this device");
+    onStatus({ phase: "upload", loaded: 0, total: blob.size });
+    let r;
+    try {
+      r = await request("POST", `/jobs?model=${encodeURIComponent(model)}`, blob,
+        (e) => onStatus({ phase: "upload", loaded: e.loaded, total: e.total || blob.size }));
+    } catch (e) { if (e.network) throw new Error("Couldn't upload to the Pro service. Check your connection."); throw e; }
+    if (r.status !== 200) throw new Error(errorFrom(r));
+    const { id } = JSON.parse(new TextDecoder().decode(r.body));
+
+    const started = Date.now();
+    let misses = 0;
+    while (true) {
+      if (cancelled) throw new Error("cancelled");
+      onStatus({ phase: "gpu", elapsed: (Date.now() - started) / 1000 });
+      await sleep(3000);
+      if (cancelled) throw new Error("cancelled");
+      try {
+        r = await request("GET", `/jobs/${id}`, null, null,
+          (e) => { if (!/json/.test(xhr.getResponseHeader("content-type") || "")) onStatus({ phase: "download", loaded: e.loaded, total: e.total }); });
+      } catch (e) {
+        if (!e.network) throw e;
+        if (++misses > 20) throw new Error("Lost contact with the Pro service. Check your connection and try again.");
+        continue; // a dropped poll is harmless: ask again
+      }
+      misses = 0;
+      if (r.status === 200 && /json/.test(r.type)) {
+        if ((Date.now() - started) / 1000 > 20 * 60) throw new Error("The Pro service took too long.");
+        continue;
+      }
+      if (r.status !== 200) throw new Error(errorFrom(r));
+      break;
+    }
+
+    const files = unzipStored(r.body);
+    const meta = files["meta.json"] ? JSON.parse(new TextDecoder().decode(files["meta.json"])) : {};
+    const names = Object.keys(files).filter((n) => n.endsWith(".flac")).map((n) => n.slice(0, -5));
+    names.sort((a, b) => (ORDER.indexOf(a) + 99) % 99 - (ORDER.indexOf(b) + 99) % 99);
+    const stems = names.map((n) => ({
+      name: n[0].toUpperCase() + n.slice(1),
+      blob: new Blob([files[`${n}.flac`]], { type: "audio/flac" }),
+    }));
+    return { stems, meta };
+  })();
+
+  return { promise, cancel: () => { cancelled = true; clearTimeout(timer); xhr?.abort(); } };
 }

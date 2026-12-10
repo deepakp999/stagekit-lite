@@ -12,8 +12,8 @@ Studio-quality stems on a GPU server, as an optional paid tier next to the free 
 | File | What it is |
 |---|---|
 | `separate_core.py` | Decoding (ffmpeg), Demucs separation, FLAC + ZIP output. Runs on CPU or GPU. |
-| `api.py` | FastAPI app: `GET /health`, `POST /separate?model=4stems\|6stems`, key check, CORS allow-list, size limits. |
-| `modal_app.py` | Modal deployment: GPU container image with models baked in, warm-up, scaling limits. |
+| `api.py` | FastAPI app: `GET /health`, `POST /jobs?model=4stems\|6stems` (upload, returns a job id), `GET /jobs/{id}` (poll; returns the ZIP once when done). Key check, CORS allow-list, size limits. |
+| `modal_app.py` | Modal deployment: small CPU web container + GPU worker (models baked in), results Volume (stems handed out once then deleted; hourly cleanup), scaling limits. |
 | `../js/pro.js` | Browser side: upload with progress, read the ZIP, hand stems to the app. Hidden until set up with `?pro`. |
 
 ## Deploy (Windows PowerShell or any terminal)

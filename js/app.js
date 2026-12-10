@@ -572,8 +572,9 @@ function sepStatus(m) {
   }
   if (m.phase === "gpu") {
     title.textContent = "Pro: separating on the GPU…";
-    detail.textContent = "Usually under a minute. The first song after a quiet spell takes ~30 s longer while the server wakes up.";
-    bar.style.width = "40%";
+    const t = Math.round(m.elapsed || 0);
+    detail.textContent = `${t ? `${t} s so far. ` : ""}Usually under a minute; the first song after a quiet spell takes ~30–60 s longer while the server wakes up.`;
+    bar.style.width = `${22 + Math.min(56, Math.round((t / 90) * 56))}%`;
     return;
   }
   if (m.phase === "download") {
