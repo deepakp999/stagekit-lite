@@ -610,16 +610,16 @@ async function startSeparation(mode = "full") {
   if (mode === "clean" && !okOnThisDevice("Clean vocals + music", (await isCleanModelCached(IS_MOBILE)) ? 0 : (IS_MOBILE ? MDX.smallMb : MDX.mb))) return;
   if (mode === "full" && !okOnThisDevice("Splitting into 4 stems", (await isModelCached()) ? 0 : MODEL_SIZE_MB)) return;
   const song = current;
-  // If the last Clean run never finished (the page was killed, usually the phone's GPU running out of memory),
-  // run this one on the CPU: slower, but it fits.
-  const CRASH_KEY = "skl-clean-running-fp16";
+  // If a Clean run on the GPU was killed (the page reloaded mid-run: the phone ran out of GPU memory),
+  // remember it for this device and use the CPU from then on. Slower, but it finishes.
+  const CRASH_KEY = "skl-clean-running-fp16", GPU_BAD = "skl-clean-gpu-bad";
   let cleanCpuOnly = false;
   if (mode === "clean") {
-    // iPhones/iPads: Safari's GPU path needs far more memory to start this model than the tab is allowed.
-    let crashed = false;
-    try { crashed = !!localStorage.getItem(CRASH_KEY); localStorage.setItem(CRASH_KEY, "1"); } catch {}
-    cleanCpuOnly = crashed; // phones try the GPU with the half-size model first
-    if (crashed) toast("The last run stopped unexpectedly, so this one uses the CPU (slower, but uses less memory).");
+    try {
+      if (localStorage.getItem(CRASH_KEY)) localStorage.setItem(GPU_BAD, "1");
+      cleanCpuOnly = !!localStorage.getItem(GPU_BAD);
+      localStorage.setItem(CRASH_KEY, "1");
+    } catch {}
   }
   const job = separate(song.tracks[0].blob, sepStatus, mode, { cpuOnly: cleanCpuOnly, small: IS_MOBILE });
   sepJob = { songId: song.id, title: song.title, job };
