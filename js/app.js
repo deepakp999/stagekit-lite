@@ -612,7 +612,7 @@ async function startSeparation(mode = "full") {
   const song = current;
   // If a Clean run on the GPU was killed (the page reloaded mid-run: the phone ran out of GPU memory),
   // remember it for this device and use the CPU from then on. Slower, but it finishes.
-  const CRASH_KEY = "skl-clean-running-fp16", GPU_BAD = "skl-clean-gpu-bad";
+  const CRASH_KEY = "skl-clean-running-t32", GPU_BAD = "skl-clean-gpu-bad-t32";
   let cleanCpuOnly = false;
   if (mode === "clean") {
     try {
@@ -660,7 +660,7 @@ async function startSeparation(mode = "full") {
       toast(`${msg} (Details: ${e.message.slice(0, 160)})`);
     }
   } finally {
-    if (mode === "clean") { try { localStorage.removeItem("skl-clean-running-fp16"); } catch {} }
+    if (mode === "clean") { try { localStorage.removeItem("skl-clean-running-t32"); } catch {} }
     updateSepUI();
   }
 }

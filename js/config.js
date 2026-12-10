@@ -46,7 +46,7 @@ export const MDX = {
   mb: 67,
   // Half-precision copy for phones (same quality on our test, half the memory). Static files in /models,
   // split in two because Cloudflare serves at most 25 MB per file.
-  small: ["/models/uvr-mdx-inst-hq3-fp16.onnx.part0", "/models/uvr-mdx-inst-hq3-fp16.onnx.part1"]
+  small: ["/models/uvr-mdx-inst-hq3-fp16.onnx.part0?v=3", "/models/uvr-mdx-inst-hq3-fp16.onnx.part1?v=3"]
     .map((p) => new URL(p, self.location.origin).href),
   smallMb: 34,
 };

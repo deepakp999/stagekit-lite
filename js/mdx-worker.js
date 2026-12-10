@@ -8,21 +8,25 @@ import { ORT_URL, ORT_WASM_BASE, MDX, MODEL_CACHE } from "./config.js";
 import { loadModelBytes } from "./model-cache.js";
 import { rfft, irfft } from "./fft6144.js";
 
-const N_FFT = 6144, HOP = 1024, DIM_F = 3072, DIM_T = 256, COMP = 1.022, SR = 44100;
-const CHUNK = HOP * (DIM_T - 1);      // 261120 samples (~5.9 s) per model call
+const N_FFT = 6144, HOP = 1024, DIM_F = 3072, COMP = 1.022, SR = 44100;
 const TRIM = N_FFT / 2;               // edges of each chunk are discarded
-const GEN = CHUNK - 2 * TRIM;         // new samples produced per chunk
 const HALF = N_FFT / 2 + 1;
+// Frames per model call. 256 is what UVR uses (~5.9 s); the model also accepts shorter pieces with the
+// same quality on our test (32 frames: 20.5 / 20.7 dB), which needs ~8x less GPU memory: used on phones.
+let DIM_T = 256, CHUNK = 0, GEN = 0, OLA = null;
+function setFrames(t) {
+  DIM_T = t;
+  CHUNK = HOP * (DIM_T - 1);
+  GEN = CHUNK - 2 * TRIM;             // new samples produced per chunk
+  // Overlap-add normaliser for Hann^2 at hop N/6 (exact per sample).
+  const L = (DIM_T - 1) * HOP + N_FFT, w = new Float64Array(L);
+  for (let k = 0; k < DIM_T; k++) for (let i = 0; i < N_FFT; i++) w[k * HOP + i] += win[i] * win[i];
+  OLA = w;
+}
 const post = (m, t) => self.postMessage(m, t || []);
 
 const win = new Float32Array(N_FFT);
 for (let i = 0; i < N_FFT; i++) win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N_FFT); // periodic Hann
-// Overlap-add normaliser for hop = N/6 with Hann^2 (constant 2.25 away from the edges; exact per sample here).
-const OLA = (() => {
-  const L = (DIM_T - 1) * HOP + N_FFT, w = new Float64Array(L);
-  for (let t = 0; t < DIM_T; t++) for (let i = 0; i < N_FFT; i++) w[t * HOP + i] += win[i] * win[i];
-  return w;
-})();
 
 function wav16(left, right) {
   const n = left.length, buf = new ArrayBuffer(44 + n * 4), dv = new DataView(buf);
@@ -47,6 +51,7 @@ async function gpuAdapter() {
 self.onmessage = async (e) => {
   if (e.data?.type !== "run") return;
   const { left, right, cpuOnly, small } = e.data;
+  setFrames(small ? 32 : 256);
   const len = left.length;
   let step = "engine";
   try {
