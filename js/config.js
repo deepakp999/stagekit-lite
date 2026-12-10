@@ -44,4 +44,9 @@ const MDX_GITHUB = "https://github.com/TRvlvr/model_repo/releases/download/all_p
 export const MDX = {
   url: isLocal ? MDX_GITHUB : new URL("/models/uvr-mdx-net-inst-hq3.onnx", self.location.origin).href,
   mb: 67,
+  // Half-precision copy for phones (same quality on our test, half the memory). Static files in /models,
+  // split in two because Cloudflare serves at most 25 MB per file.
+  small: ["/models/uvr-mdx-inst-hq3-fp16.onnx.part0", "/models/uvr-mdx-inst-hq3-fp16.onnx.part1"]
+    .map((p) => new URL(p, self.location.origin).href),
+  smallMb: 34,
 };

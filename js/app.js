@@ -540,24 +540,23 @@ async function updateSepUI() {
     const phoneBlocked = IS_MOBILE && !sepPhoneOverride;
     $("#sepBtn").hidden = phoneBlocked;
     // iPhone/iPad Safari kills the tab while starting this model; Android phones manage it.
-    const IOS_DEVICE = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    $("#sepCleanBtn").hidden = IOS_DEVICE && phoneBlocked;
+    $("#sepCleanBtn").hidden = false; // phones get the half-size (fp16) model
     $("#sepPhone").hidden = !phoneBlocked;
     // On phones the light split is the main action.
     $("#sepLiteBtn").className = "btn";
     $("#sepCleanBtn").className = "btn primary";
-    if (IOS_DEVICE && phoneBlocked) $("#sepLiteBtn").className = "btn primary";
     $("#sepDesc").innerHTML = phoneBlocked
       ? "Separate the <b>vocals</b> from the <b>music</b> so you can sing along to the backing track or practise the vocal line. <b>Clean</b> sounds much better; <b>Quick</b> is faster. Runs on your device."
       : "Pick a split. <b>Clean</b> gives the best vocal and music quality, <b>4 stems</b> also separates drums and bass, <b>Quick</b> is fastest and works on phones. All run on your device — try more than one and keep what sounds best.";
     const liteCached = await isLiteModelCached();
     $("#sepLiteBtn").textContent = `Quick vocals + music (${liteCached ? "ready" : `~${SPLEETER.mb} MB`})`;
-    const cleanCached = await isCleanModelCached();
-    $("#sepCleanBtn").textContent = `Clean vocals + music (${cleanCached ? "ready" : `~${MDX.mb} MB`})`;
+    const cleanCached = await isCleanModelCached(IS_MOBILE);
+    const cleanMb = IS_MOBILE ? MDX.smallMb : MDX.mb;
+    $("#sepCleanBtn").textContent = `Clean vocals + music (${cleanCached ? "ready" : `~${cleanMb} MB`})`;
     const cached = await isModelCached();
     const speed = (await hasWebGPU()) ? "Usually 1–3 minutes on this browser." : "This browser has no GPU support, so it runs on the CPU and can take 10+ minutes. Chrome or Edge on a laptop is fastest.";
     $("#sepNote").textContent = phoneBlocked
-      ? `Clean: ${cleanCached ? "model ready" : `~${MDX.mb} MB download`}, best quality, several minutes on a phone (fast if your browser supports GPU). Quick: ${liteCached ? "model ready" : `~${SPLEETER.mb} MB`}, about a minute. Keep this tab open while it runs.`
+      ? `Clean: ${cleanCached ? "model ready" : `~${MDX.smallMb} MB download`}, best quality, uses your phone's GPU when it can. Quick: ${liteCached ? "model ready" : `~${SPLEETER.mb} MB`}, about a minute. Keep this tab open while it runs.`
       : (cached ? "4-stem model ready. " : `4 stems: first time only, downloads the AI model (~${MODEL_SIZE_MB} MB). `) + speed
         + (LOW_MEMORY ? " ⚠️ Needs 1–2 GB of free memory." : "")
         + ` Clean: ~${MDX.mb} MB, best quality, about as long as 4 stems. Quick: ~${SPLEETER.mb} MB, about a minute, works on phones.`;
@@ -608,7 +607,7 @@ async function startSeparation(mode = "full") {
   if (!current || sepJob) return;
   const busy = busyWithOtherJob("stems");
   if (busy) return toast(busy);
-  if (mode === "clean" && !okOnThisDevice("Clean vocals + music", (await isCleanModelCached()) ? 0 : MDX.mb)) return;
+  if (mode === "clean" && !okOnThisDevice("Clean vocals + music", (await isCleanModelCached(IS_MOBILE)) ? 0 : (IS_MOBILE ? MDX.smallMb : MDX.mb))) return;
   if (mode === "full" && !okOnThisDevice("Splitting into 4 stems", (await isModelCached()) ? 0 : MODEL_SIZE_MB)) return;
   const song = current;
   // If the last Clean run never finished (the page was killed, usually the phone's GPU running out of memory),
@@ -617,13 +616,12 @@ async function startSeparation(mode = "full") {
   let cleanCpuOnly = false;
   if (mode === "clean") {
     // iPhones/iPads: Safari's GPU path needs far more memory to start this model than the tab is allowed.
-    const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     let crashed = false;
     try { crashed = !!localStorage.getItem(CRASH_KEY); localStorage.setItem(CRASH_KEY, "1"); } catch {}
-    cleanCpuOnly = crashed || IOS;
+    cleanCpuOnly = crashed; // phones try the GPU with the half-size model first
     if (crashed) toast("The last run stopped unexpectedly, so this one uses the CPU (slower, but uses less memory).");
   }
-  const job = separate(song.tracks[0].blob, sepStatus, mode, { cpuOnly: cleanCpuOnly });
+  const job = separate(song.tracks[0].blob, sepStatus, mode, { cpuOnly: cleanCpuOnly, small: IS_MOBILE });
   sepJob = { songId: song.id, title: song.title, job };
   updateSepUI();
   try {

@@ -46,7 +46,7 @@ async function gpuAdapter() {
 
 self.onmessage = async (e) => {
   if (e.data?.type !== "run") return;
-  const { left, right, cpuOnly } = e.data;
+  const { left, right, cpuOnly, small } = e.data;
   const len = left.length;
   let step = "engine";
   try {
@@ -56,7 +56,21 @@ self.onmessage = async (e) => {
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 
     step = "model";
-    let bytes = await loadModelBytes(MDX.url, MODEL_CACHE, (p) => post({ type: "status", phase: "model", cached: !!p.cached, loaded: p.loaded, total: p.total || MDX.mb * 1e6 }));
+    let bytes;
+    if (small) {
+      // Phones: half-precision model in two parts; download (or read from cache) each, then join.
+      const parts = [];
+      let done = 0;
+      for (const url of MDX.small) {
+        const b = await loadModelBytes(url, MODEL_CACHE, (p) => post({ type: "status", phase: "model", cached: !!p.cached, loaded: done + (p.loaded || 0), total: MDX.smallMb * 1e6 }));
+        parts.push(new Uint8Array(b.buffer || b)); done += parts.at(-1).length;
+      }
+      bytes = new Uint8Array(done);
+      let o = 0; for (const p of parts) { bytes.set(p, o); o += p.length; }
+      parts.length = 0;
+    } else {
+      bytes = await loadModelBytes(MDX.url, MODEL_CACHE, (p) => post({ type: "status", phase: "model", cached: !!p.cached, loaded: p.loaded, total: p.total || MDX.mb * 1e6 }));
+    }
     post({ type: "status", phase: "prepare" });
     step = "session";
     let session, backend = "wasm", gpuName = "";

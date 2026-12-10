@@ -9,7 +9,8 @@ const MODES = {
   clean: { worker: "./mdx-worker.js", stems: ["vocals", "music"] },
 };
 
-export async function isCleanModelCached() {
+export async function isCleanModelCached(small = false) {
+  if (small) return (await isCached(MDX.small[0], MODEL_CACHE)) && (await isCached(MDX.small[1], MODEL_CACHE));
   return isCached(MDX.url, MODEL_CACHE);
 }
 export const STEM_ORDER = MODES.full.stems;
@@ -90,7 +91,7 @@ export function separate(blob, onStatus, mode = "full", opts = {}) {
         else if (m.type === "error") { clearTimeout(timer); const err = new Error(m.message); err.step = m.step; reject(err); }
       };
       worker.onerror = (e) => reject(new Error(e.message || "Separation worker failed"));
-      worker.postMessage({ type: "run", left, right, cpuOnly: !!opts.cpuOnly }, [left.buffer, right.buffer]);
+      worker.postMessage({ type: "run", left, right, cpuOnly: !!opts.cpuOnly, small: !!opts.small }, [left.buffer, right.buffer]);
     });
     worker.terminate();
 
