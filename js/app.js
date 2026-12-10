@@ -540,11 +540,14 @@ async function updateSepUI() {
     // Phones: the 180 MB model doesn't fit in a phone browser's memory, so don't offer it by default.
     const phoneBlocked = IS_MOBILE && !sepPhoneOverride;
     $("#sepBtn").hidden = phoneBlocked;
-    $("#sepCleanBtn").hidden = false; // ~67 MB model, small working memory: fine on phones too
+    // iPhone/iPad Safari kills the tab while starting this model; Android phones manage it.
+    const IOS_DEVICE = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    $("#sepCleanBtn").hidden = IOS_DEVICE && phoneBlocked;
     $("#sepPhone").hidden = !phoneBlocked;
     // On phones the light split is the main action.
     $("#sepLiteBtn").className = "btn";
     $("#sepCleanBtn").className = "btn primary";
+    if (IOS_DEVICE && phoneBlocked) $("#sepLiteBtn").className = "btn primary";
     $("#sepDesc").innerHTML = phoneBlocked
       ? "Separate the <b>vocals</b> from the <b>music</b> so you can sing along to the backing track or practise the vocal line. <b>Clean</b> sounds much better; <b>Quick</b> is faster. Runs on your device."
       : "Pick a split. <b>Clean</b> gives the best vocal and music quality, <b>4 stems</b> also separates drums and bass, <b>Quick</b> is fastest and works on phones. All run on your device — try more than one and keep what sounds best.";
