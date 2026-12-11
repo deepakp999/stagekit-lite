@@ -116,12 +116,6 @@ footer p { margin: 4px 0; }
 
 /* chords */
 .chordpanel, .lyricspanel { background: var(--raise); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
-.chord-now { display: flex; gap: 28px; align-items: flex-end; flex-wrap: wrap; }
-.chord-now > div { display: flex; flex-direction: column; }
-.chord-now strong { font-size: 3.2rem; line-height: 1.05; color: var(--accent); min-width: 2.5ch; }
-.chord-now .next strong { font-size: 1.8rem; color: var(--text); }
-.chord-now .songkey { margin-left: auto; text-align: right; }
-.chord-now .songkey strong { font-size: 1.1rem; color: var(--text); }
 .chordstrip { display: flex; gap: 6px; overflow-x: auto; padding: 14px 0 4px; scroll-behavior: smooth; max-width: 100%; }
 .chordstrip button { flex: none; min-width: 54px; background: var(--btn); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-weight: 650; cursor: pointer; }
 .chordstrip button.now { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -201,7 +195,6 @@ body.page { display: block; }
   .track { grid-template-columns: 1fr auto auto; padding: 10px; }
   .track input { grid-column: 1 / -1; grid-row: 2; }
   .tab { max-width: none; }
-  .chord-now strong { font-size: 2.6rem; }
   .sep-btns { grid-template-columns: 1fr; }
 }
 
@@ -234,28 +227,6 @@ a.opt { text-decoration: none; color: inherit; display: flex; }
 :root[data-theme="light"] .mini-c button.on { color: #fff; }
 :root[data-theme="light"] .bar .loop-band { background: rgba(217,119,6,.2); }
 
-/* chords: Now / Next / Key on one level */
-.chord-now { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
-.chord-now > div { display: flex; flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
-.chord-now > div > .muted { order: 1; }
-.chord-now #chordIn { order: 2; }
-.chord-now strong { order: 3; flex-basis: 100%; font-size: 2.6rem !important; line-height: 1.1; }
-.chord-now .next strong { color: var(--text); }
-.chord-now .songkey { margin-left: 0; text-align: right; justify-content: flex-end; }
-.chord-now .songkey strong { color: var(--muted) !important; text-align: right; }
-@media (max-width: 760px) { .chord-now strong { font-size: 2rem !important; } }
-.chord-now .songkey strong { font-size: 1.6rem !important; }
-/* fixed label row so the three values always sit on one line */
-.chord-now > div { display: grid !important; grid-template-columns: auto 1fr; grid-template-rows: 1.4em auto; column-gap: 6px; align-items: end; }
-.chord-now > div > .muted { grid-row: 1; grid-column: 1; white-space: nowrap; }
-.chord-now #chordIn { grid-row: 1; grid-column: 2; white-space: nowrap; overflow: hidden; }
-.chord-now strong { grid-row: 2; grid-column: 1 / -1; }
-.chord-now .songkey { justify-items: end; }
-.chord-now .songkey > .muted { grid-column: 1 / -1; }
-.chord-now .songkey strong { white-space: nowrap; }
-.chord-now { align-items: start; }
-.chord-now .songkey strong { line-height: 2.86rem; }
-@media (max-width: 760px) { .chord-now .songkey strong { font-size: 1.35rem !important; line-height: 2.2rem; } }
 
 /* visible menu button */
 .menubtn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--accent); background: var(--tint); color: var(--accent); font-weight: 650; cursor: pointer; }
@@ -287,3 +258,18 @@ a.opt { text-decoration: none; color: inherit; display: flex; }
 .aicards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .aiinfo form { margin-top: 14px; }
 @media (max-width: 560px) { .aisteps, .aicards { grid-template-columns: 1fr; } }
+
+/* chords: Now / Next / Song key — three equal columns on one line, never overlapping */
+.chord-now { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+.chord-now > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.chord-now > div > .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chord-now strong { display: block; margin-top: auto; font-size: 2.6rem; line-height: 1.15; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chord-now .next strong { color: var(--text); }
+.chord-now .songkey { text-align: right; }
+.chord-now .songkey strong { color: var(--muted); font-size: 1.4rem; padding-bottom: .35rem; }
+@media (max-width: 760px) {
+  .chord-now { gap: 6px; }
+  .chord-now strong { font-size: min(1.9rem, 5.6vw); }
+  .chord-now .songkey strong { font-size: min(1.05rem, 4vw); padding-bottom: .3rem; white-space: normal; }
+  .chord-now > div > .muted { font-size: .72rem; }
+}

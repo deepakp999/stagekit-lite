@@ -808,7 +808,7 @@ function updateChordNow(force = false) {
     }
   }
   const secs = n < ch.length ? (ch[n].start - t) / engine.tempo : null;
-  $("#chordIn").textContent = secs != null && secs < 10 ? `in ${secs.toFixed(1)} s` : "";
+  $("#chordIn").textContent = secs != null && secs < 10 ? `· in ${secs.toFixed(1)} s` : "";
 }
 
 // ---------- lyrics ----------
