@@ -1302,6 +1302,27 @@ $("#aiBtn").onclick = () => { const d = $("#aiInfo"); d.showModal(); d.scrollTop
 
 // ---------- layout: views, tabs, menu, dock ----------
 
+// In-app browsers (Instagram, Facebook, etc.) often block GPU, wake lock, storage and Google sign-in.
+(() => {
+  const ua = navigator.userAgent || "";
+  const app = /Instagram/i.test(ua) ? "Instagram" : /FBAN|FBAV|FB_IAB|FBIOS/i.test(ua) ? "Facebook"
+    : /Snapchat/i.test(ua) ? "Snapchat" : /LinkedInApp/i.test(ua) ? "LinkedIn" : /\bLine\//i.test(ua) ? "LINE"
+    : /Twitter|TwitterAndroid/i.test(ua) ? "X" : "";
+  try { if (!app || sessionStorage.getItem("skl-iab-dismissed")) return; } catch { if (!app) return; }
+  const android = /Android/i.test(ua);
+  $("#iabText").textContent = android
+    ? `You're inside ${app}. StageKit works best in Chrome.`
+    : `You're inside ${app}. For the best experience tap ⋯ (top right) → Open in browser.`;
+  if (android) {
+    const u = new URL(location.href);
+    const intent = `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(u.href)};end`;
+    $("#iabOpen").href = intent;
+    $("#iabOpen").hidden = false;
+  }
+  $("#iabBanner").hidden = false;
+  $("#iabClose").onclick = () => { $("#iabBanner").hidden = true; try { sessionStorage.setItem("skl-iab-dismissed", "1"); } catch {} };
+})();
+
 function showView(v) {
   document.body.classList.toggle("view-songs", v === "songs");
   document.body.classList.toggle("view-player", v === "player");

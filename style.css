@@ -273,3 +273,8 @@ a.opt { text-decoration: none; color: inherit; display: flex; }
   .chord-now .songkey strong { font-size: min(1.05rem, 4vw); padding-bottom: .3rem; white-space: normal; }
   .chord-now > div > .muted { font-size: .72rem; }
 }
+/* in-app browser banner */
+.iab { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; background: var(--warn); color: #2b1a05; font-size: .9rem; font-weight: 600; }
+.iab span { flex: 1; line-height: 1.35; }
+.iab .btn { background: #2b1a05; color: #fff; border-color: #2b1a05; white-space: nowrap; text-decoration: none; }
+.iab .iconbtn { width: 36px; height: 36px; font-size: 1rem; color: #2b1a05; }
