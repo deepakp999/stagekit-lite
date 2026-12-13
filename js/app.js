@@ -567,7 +567,7 @@ async function updateSepUI() {
       el.title = `${name}: ${what}`;
     };
     const slow = !gpu;
-    opt($("#sepCleanBtn"), "Karaoke", "Best sound", "Takes out the singer's voice, very cleanly. Sing along to the music.",
+    opt($("#sepCleanBtn"), "Karaoke", "Best sound", "Takes out the singer's voice. Sing along to the music.",
       IS_MOBILE ? "~5–15 min" : slow ? "20+ min" : "few min", size(cleanCached, IS_MOBILE ? MDX.smallMb : MDX.mb), true);
     opt($("#sepBtn"), "Instruments", "For musicians", "Splits into voice, drums, bass and the rest. Mute your part and play along.",
       slow ? "20+ min" : "5–20 min", size(cached, MODEL_SIZE_MB), false);
@@ -1159,7 +1159,7 @@ function updateLabels() {
   const tempo = +$("#tempo").value;
   $("#tempoLabel").textContent = `${tempo}%`;
   document.querySelectorAll("#speedChips .chip").forEach((c) => c.classList.toggle("on", +c.dataset.v === tempo));
-  $("#play").innerHTML = ic(engine.playing ? "pause" : "play"); $("#play").classList.toggle("playing", engine.playing); $("#play").setAttribute("aria-label", engine.playing ? "Pause" : "Play");
+  $("#play").innerHTML = ic(engine.playing ? "pause" : "play"); $("#play").classList.toggle("playing", engine.playing); $("#dock").classList.toggle("is-playing", engine.playing); $("#play").setAttribute("aria-label", engine.playing ? "Pause" : "Play");
   $("#play").setAttribute("aria-label", engine.playing ? "Pause" : "Play");
 
   const d = engine.duration || 1;
