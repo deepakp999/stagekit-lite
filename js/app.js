@@ -3,6 +3,7 @@ import { saveSong, getSong, deleteSong, listSongs, clearSongs } from "./store.js
 import { makeZip, readZip } from "./zip.js";
 import * as drive from "./drive.js";
 import { initAds } from "./ads.js";
+import { initAnalytics, track } from "./analytics.js";
 import { separate, isModelCached, isLiteModelCached, isCleanModelCached, hasWebGPU } from "./separate.js";
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER, MDX } from "./config.js";
 import { SR as CHORD_SR, chordName, keyName, keyUsesFlats } from "./chords.js";
@@ -378,6 +379,7 @@ async function addFiles(files) {
     tracks: files.map((f) => ({ name: files.length === 1 ? "Full mix" : cleanName(f.name), blob: f })),
     settings: { semitones: 0, tempo: 1, mix: {} },
   };
+  track("song_added", { stems: files.length, device: IS_MOBILE ? "phone" : "computer" });
   try {
     await saveSong(song);
   } catch (e) {
@@ -641,6 +643,8 @@ async function startSeparation(mode = "full") {
   }
   const job = separate(song.tracks[0].blob, sepStatus, mode, { cpuOnly: cleanCpuOnly, small: IS_MOBILE, frames: cleanFrames });
   sepJob = { songId: song.id, title: song.title, job };
+  const t0 = Date.now(), dev = IS_MOBILE ? "phone" : "computer";
+  track("split_start", { mode, device: dev });
   updateSepUI();
   try {
     const res = await job.promise;
@@ -655,11 +659,13 @@ async function startSeparation(mode = "full") {
     fresh.settings = { ...(fresh.settings || {}), mix: {} };
     await saveSong(fresh);
     sepJob = null;
+    track("split_done", { mode, device: dev, backend: backend || "cpu", seconds: Math.round(seconds) });
     toast(`Done in ${Math.round(seconds)} s${backend === "webgpu" ? " (GPU)" : ""}. Mute or solo any stem below.`);
     if (current?.id === song.id) await openSong(song.id); else renderLibrary();
   } catch (e) {
     const wasCancelled = e.message === "cancelled" || !sepJob;
     sepJob = null;
+    track(wasCancelled ? "split_cancel" : "split_failed", { mode, device: dev, step: e.step || "other", after_s: Math.round((Date.now() - t0) / 1000) });
     if (!wasCancelled) {
       console.error(e);
       const why = {
@@ -890,6 +896,7 @@ async function startLyrics() {
   try { localStorage.setItem("skl-lyr-prefs", JSON.stringify({ model, language })); } catch {}
   lyrModelReady = await whisperCached(model);
   lyrJob = { songId: song.id, title: song.title, worker: null };
+  track("lyrics_ai_start", { model, language });
   renderLyrics();
   lyrStatus({ phase: "prepare" });
   let step = "prepare";
@@ -912,6 +919,7 @@ async function startLyrics() {
     const fresh = await getSong(song.id);
     if (!fresh) return;
     fresh.lyrics = { lines: result.lines, model, language, source, created: Date.now() };
+    track("lyrics_ai_done", { model, language, lines: result.lines.length });
     await saveSong(fresh);
     if (current?.id === song.id) current.lyrics = fresh.lyrics;
     const msg = result.lines.length ? `Lyrics ready: ${result.lines.length} lines. Tap a line to jump there.` : "No clear singing found. Try “Split into stems” first, and check the song language.";
@@ -920,6 +928,7 @@ async function startLyrics() {
   } catch (e) {
     if (lyrJob) {
       console.error(e);
+      track("lyrics_ai_failed", { model, language, step });
       const why = { engine: "Couldn't load the speech engine (cdn.jsdelivr.net). An ad blocker may be blocking it.",
                     model: "Couldn't download the speech model. Check your connection and try again.",
                     transcribe: "Transcription stopped partway. This device may be low on memory; try the Standard quality." }[step];
@@ -1057,6 +1066,7 @@ async function savePastedLyrics() {
   const lines = parseLyrics($("#lyrText").value);
   if (!lines.length) return toast("Paste some lyrics first.");
   current.lyrics = { lines, source: "pasted", created: Date.now() };
+  track("lyrics_pasted", { lines: lines.length, timed: lines.some((l) => l.start != null) });
   lyrPasting = false;
   await saveSong(current);
   renderLyrics();
@@ -1093,6 +1103,7 @@ function syncNext() {
 async function stopSync() {
   lyrSyncing = null;
   const L = current?.lyrics;
+  track("lyrics_synced");
   if (L) {
     // Keep lines in time order; lines never tapped stay untimed.
     if (L.source !== "pasted") L.source = L.source || "pasted";
@@ -1102,6 +1113,7 @@ async function stopSync() {
 }
 
 function downloadLyrics() {
+  track("lyrics_download");
   const L = current?.lyrics;
   if (!L?.lines.length) return;
   const timed = L.lines.some((l) => l.start != null);
@@ -1396,6 +1408,7 @@ addEventListener("resize", syncDockHeight);
 engine.onEnded = updateLabels;
 
 $("#export").onclick = async () => {
+  track("export_mix", { to: savesToDrive() ? "drive" : "download" });
   try {
     // Sign in first, while we're still inside the tap (Google's popup needs it).
     if (savesToDrive() && !drive.driveConnected()) await drive.connect();
@@ -1433,4 +1446,5 @@ document.addEventListener("keydown", (e) => {
 renderLibrary();
 updateLabels();
 tick();
+initAnalytics();
 initAds();
