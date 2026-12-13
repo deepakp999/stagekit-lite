@@ -1,123 +1,138 @@
-// Melody from three independent views of the singer's voice, then combined:
-//  1. Basic Pitch note + onset maps  -> where notes start and stop (segmentation)
-//  2. Basic Pitch pitch contour      -> fine pitch, 1/3-semitone steps
-//  3. YIN pitch tracker on the audio -> a separate pitch estimate + "is someone singing here?"
-// Plus the song's key, used only to settle near-ties between two neighbouring notes.
-export const FFT_HOP = 256, SR = 22050;
-const FPS = SR / FFT_HOP;
-const ON_TH = 0.5, FR_TH = 0.3, MIN_LEN = 11, TOL = 11;
+// Melody notes from the singer's voice: several pitch models vote frame by frame, then a note
+// tracker (Viterbi over semitones) turns the pitch line into notes. The tracker strongly prefers
+// staying on one note, so vibrato and slides inside a long note don't break it up; a new note
+// starts only at a real pitch change, a consonant gap, or a deep dip in loudness (a new syllable).
+// Music theory (the song's key) gives in-key notes a small preference; the beat grid tidies timing.
+export const FPS = 100; // pitch frames per second (10 ms)
 
-// ---- view 3: YIN on the voice (decimated to 11025 Hz), one value per Basic Pitch frame ----
-export function yinTrack(sig22, nFrames) {
-  const x = new Float32Array(sig22.length >> 1);
-  for (let i = 0; i < x.length; i++) x[i] = 0.5 * (sig22[2 * i] + sig22[2 * i + 1]);
-  const sr = SR / 2, WIN = 512, tMin = Math.floor(sr / 1000), tMax = Math.ceil(sr / 70);
-  const midi = new Float32Array(nFrames), conf = new Float32Array(nFrames);
-  const d = new Float32Array(tMax + 2);
-  let peak = 1e-9; const rms = new Float32Array(nFrames);
-  for (let f = 0; f < nFrames; f++) {
-    const o = Math.round(f * FFT_HOP / 2); if (o + WIN + tMax >= x.length) break;
-    let e = 0; for (let i = 0; i < WIN; i++) e += x[o + i] * x[o + i];
-    rms[f] = Math.sqrt(e / WIN); if (rms[f] > peak) peak = rms[f];
+// salience [T, 360] -> MIDI per frame (NaN where the model hears no voice)
+const CREPE_CENTS = (k) => 1997.3794084376191 + 20 * k;
+const FCPE_CENTS = (k) => { const a = 1200 * Math.log2(32.7 / 10), b = 1200 * Math.log2(1975.5 / 10); return a + (b - a) * k / 359; };
+export function decodeSalience(sal, T, kind, threshold) {
+  const cents = kind === "fcpe" ? FCPE_CENTS : CREPE_CENTS;
+  const out = new Float32Array(T).fill(NaN);
+  for (let t = 0; t < T; t++) {
+    let bi = 0, bv = -1;
+    for (let k = 0; k < 360; k++) { const v = sal[t * 360 + k]; if (v > bv) { bv = v; bi = k; } }
+    if (bv <= threshold) continue;
+    let s = 0, w = 0;
+    for (let k = Math.max(0, bi - 4); k <= Math.min(359, bi + 4); k++) { const v = Math.max(0, sal[t * 360 + k]); s += v * cents(k); w += v; }
+    const hz = 10 * Math.pow(2, s / w / 1200);
+    out[t] = 69 + 12 * Math.log2(hz / 440);
   }
-  for (let f = 0; f < nFrames; f += 2) { // every other frame (~23 ms), filled in below
-    const o = Math.round(f * FFT_HOP / 2);
-    if (o + WIN + tMax >= x.length || rms[f] < peak * 0.05) continue;
-    for (let t = 1; t <= tMax + 1; t++) { let s = 0; for (let i = 0; i < WIN; i++) { const v = x[o + i] - x[o + i + t]; s += v * v; } d[t] = s; }
-    let run = 0; for (let t = 1; t <= tMax + 1; t++) { run += d[t]; d[t] = run ? d[t] * t / run : 1; }
-    let best = -1;
-    for (let t = tMin; t < tMax; t++) if (d[t] < 0.2) { while (t + 1 < tMax && d[t + 1] < d[t]) t++; best = t; break; }
-    if (best < 0) continue;
-    const a = d[best - 1], b = d[best], c = d[best + 1];
-    const tau = best + ((a - c) / (2 * (a - 2 * b + c)) || 0);
-    midi[f] = 69 + 12 * Math.log2(sr / tau / 440); conf[f] = 1 - b;
-    if (f + 1 < nFrames) { midi[f + 1] = midi[f]; conf[f + 1] = conf[f]; }
-  }
-  return { midi, conf };
+  return out;
 }
 
-// ---- view 2: fine pitch from the contour map (264 bins, 3 per semitone from A0) ----
-function contourMidi(contour, t) {
-  let bi = 0, bv = 0;
-  for (let c = 0; c < 264; c++) { const v = contour[t * 264 + c]; if (v > bv) { bv = v; bi = c; } }
-  if (bv < 0.25) return [0, 0];
-  let s = 0, w = 0;
-  for (let c = Math.max(0, bi - 2); c <= Math.min(263, bi + 2); c++) { const v = contour[t * 264 + c]; s += v * c; w += v; }
-  return [21 + s / w / 3, bv];
-}
-
-const median = (a) => { if (!a.length) return 0; const b = [...a].sort((p, q) => p - q); return b[b.length >> 1]; };
-
-// ---- view 1: notes from Basic Pitch (its own algorithm, kept to one voice) ----
-function basicPitchNotes(note, onset, T) {
-  const at = (A, t, f) => A[t * 88 + f];
-  const rem = note.slice(0, T * 88), found = [];
-  const extend = (M, t, f, dir) => { let i = t + dir, k = 0; while (i > 0 && i < T - 1 && k < TOL) { k = M[i * 88 + f] < FR_TH ? k + 1 : 0; i += dir; } return i - dir * k; };
-  const clear = (M, s, e, f) => { for (let t = s; t < e; t++) for (let q = Math.max(0, f - 1); q <= Math.min(87, f + 1); q++) M[t * 88 + q] = 0; };
-  const mean = (s, e, f) => { let x = 0; for (let t = s; t < e; t++) x += at(note, t, f); return x / Math.max(1, e - s); };
-  const peaks = [];
-  for (let t = 1; t < T - 1; t++) for (let f = 0; f < 88; f++) { const v = at(onset, t, f); if (v > ON_TH && v > at(onset, t - 1, f) && v >= at(onset, t + 1, f)) peaks.push([t, f]); }
-  peaks.sort((p, q) => q[0] - p[0]);
-  for (const [t, f] of peaks) { const e = extend(rem, t, f, 1); if (e - t <= MIN_LEN) continue; clear(rem, t, e, f); found.push({ s: t, e, f, amp: mean(t, e, f), onset: true }); }
-  for (;;) {
-    let bi = -1, bv = FR_TH;
-    for (let i = 0; i < T * 88; i++) if (rem[i] > bv) { bv = rem[i]; bi = i; }
-    if (bi < 0) break;
-    const t = Math.floor(bi / 88), f = bi % 88; rem[bi] = 0;
-    const e = extend(rem, t, f, 1), s = extend(rem, t, f, -1); clear(rem, s, e, f);
-    if (e - s > MIN_LEN) found.push({ s, e, f, amp: mean(s, e, f), onset: false });
-  }
-  found.sort((p, q) => q.amp - p.amp);
-  const taken = new Uint8Array(T), mono = [];
-  for (const n of found) {
-    let free = 0; for (let t = n.s; t < n.e; t++) free += !taken[t];
-    if (free / (n.e - n.s) < 0.6) continue;
-    let s = n.s, e = n.e; while (s < e && taken[s]) s++; while (e > s && taken[e - 1]) e--;
-    for (let t = s; t < e; t++) taken[t] = 1;
-    mono.push({ ...n, s, e });
-  }
-  return mono.sort((p, q) => p.s - q.s);
-}
-
-// key: { root, minor } or null
-export function fuseMelody({ note, onset, contour, T, yin, key }) {
-  const notes = basicPitchNotes(note, onset, T);
-  const scale = key ? new Set((key.minor ? [0, 2, 3, 5, 7, 8, 10, 11] : [0, 2, 4, 5, 7, 9, 11]).map((i) => (key.root + i) % 12)) : null;
-  const out = [], stats = { total: notes.length, dropped: 0, repitched: 0, keySnapped: 0 };
-  for (const n of notes) {
-    const cm = [], ym = [];
-    let voiced = 0;
-    for (let t = n.s; t < n.e; t++) {
-      const [m, c] = contourMidi(contour, t); if (c) cm.push(m);
-      if (yin.midi[t] && yin.conf[t] > 0.75) { voiced++; ym.push(yin.midi[t]); }
+// Majority vote: two models that agree (octave slips folded) win; with no agreement, trust the first (most robust) model.
+export function votePitch(tracks, T) {
+  const out = new Float32Array(T).fill(NaN);
+  for (let t = 0; t < T; t++) {
+    const v = []; for (const tr of tracks) { const x = tr[t]; if (x === x) v.push(x); }
+    if (v.length < Math.min(2, tracks.length)) continue;
+    let best = NaN;
+    outer: for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) {
+      const b = v[j] + 12 * Math.round((v[i] - v[j]) / 12);
+      if (Math.abs(v[i] - b) < 0.6) { best = (v[i] + b) / 2; break outer; }
     }
-    const len = n.e - n.s, vr = voiced / len;
-    const bpM = n.f + 21, cMed = median(cm), yMed = median(ym);
-    // fold YIN octave slips onto the contour's octave
-    const yFold = yMed && cMed ? yMed + 12 * Math.round((cMed - yMed) / 12) : yMed;
-    // nobody singing here (YIN) and the model is unsure -> instrument bleed or breath
-    if ((vr < 0.25 && n.amp < 0.5) || (vr < 0.1 && n.amp < 0.75)) { stats.dropped++; continue; }
-    let midi = bpM;
-    const rc = cMed ? Math.round(cMed) : 0, ry = yFold ? Math.round(yFold) : 0;
-    if (rc && ry && rc === ry && rc !== bpM) { midi = rc; stats.repitched++; }          // two views agree against the third
-    else if (rc && !ry && Math.abs(cMed - bpM) > 0.75) { midi = rc; stats.repitched++; }
-    const fine = cMed || yFold || midi;
-    // key: only settle a near-tie (sung pitch between two notes) towards the in-key note
-    if (scale && !scale.has(((midi % 12) + 12) % 12)) {
-      for (const alt of [midi - 1, midi + 1]) {
-        if (scale.has(((alt % 12) + 12) % 12) && Math.abs(fine - alt) < 0.65) { midi = alt; stats.keySnapped++; break; }
+    if (best !== best && tracks[0][t] === tracks[0][t]) best = tracks[0][t];
+    out[t] = best;
+  }
+  return out;
+}
+
+export function loudnessDb(sig16, T) {
+  const db = new Float32Array(T);
+  for (let t = 0; t < T; t++) {
+    let e = 0; const o = t * 160;
+    for (let i = 0; i < 400; i++) { const x = sig16[o + i] || 0; e += x * x; }
+    db[t] = 10 * Math.log10(e / 400 + 1e-12);
+  }
+  return db;
+}
+
+// Viterbi note tracker: state 0 = silence, 1..K = MIDI lo..hi.
+export function trackNotes(p, key, { lo = 36, hi = 84, sigma = 0.4 } = {}) {
+  const T = p.length, K = hi - lo + 1, S = K + 1;
+  const inKey = new Float32Array(K);
+  if (key) {
+    const sc = new Set((key.minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]).map((i) => (key.root + i) % 12));
+    for (let k = 0; k < K; k++) inKey[k] = sc.has((lo + k) % 12) ? 0.25 : 0;
+  }
+  const stay = Math.log(0.995), n2s = Math.log(0.003), s2n = Math.log(0.02 / K), n2n = Math.log(0.002 / K), s2s = Math.log(0.98);
+  const unvSil = Math.log(0.9), unvNote = Math.log(0.15), vSil = Math.log(0.03);
+  const V = new Float64Array(S).fill(-1e9); V[0] = 0;
+  const back = new Int16Array(T * S);
+  const nv = new Float64Array(S);
+  for (let t = 0; t < T; t++) {
+    let bestn = 1; for (let s = 2; s < S; s++) if (V[s] > V[bestn]) bestn = s;
+    const a = V[0] + s2s, b = V[bestn] + n2s;
+    nv[0] = a >= b ? a : b; back[t * S] = a >= b ? 0 : bestn;
+    const fromSil = V[0] + s2n, fromOther = V[bestn] + n2n;
+    for (let s = 1; s < S; s++) {
+      let v = V[s] + stay, bk = s;
+      if (fromSil > v) { v = fromSil; bk = 0; }
+      if (fromOther > v) { v = fromOther; bk = bestn; }
+      nv[s] = v; back[t * S + s] = bk;
+    }
+    const x = p[t];
+    if (x !== x) { nv[0] += unvSil; for (let s = 1; s < S; s++) nv[s] += unvNote; }
+    else {
+      nv[0] += vSil;
+      for (let s = 1; s < S; s++) { const d = (x - (lo + s - 1)) / sigma; nv[s] += -1.6 * Math.log1p(d * d) + inKey[s - 1]; }
+    }
+    let m = -Infinity; for (let s = 0; s < S; s++) if (nv[s] > m) m = nv[s];
+    for (let s = 0; s < S; s++) V[s] = nv[s] - m;
+  }
+  let s = 0; for (let k = 1; k < S; k++) if (V[k] > V[s]) s = k;
+  const path = new Int16Array(T);
+  for (let t = T - 1; t >= 0; t--) { path[t] = s ? lo + s - 1 : 0; s = back[t * S + s]; }
+  return path;
+}
+
+// Runs of one state -> notes, split at syllable breaks (consonant gaps, deep loudness dips).
+export function segment(path, p, db, { minLen = 9, gap = 5, dip = 9 } = {}) {
+  const T = path.length, segs = [];
+  for (let t = 0; t < T;) {
+    if (!path[t]) { t++; continue; }
+    const m = path[t], s = t;
+    while (t < T && path[t] === m) t++;
+    segs.push([s, t, m]);
+  }
+  const out = [];
+  for (const [s, e, m] of segs) {
+    const cuts = [s];
+    for (let k = s; k < e;) {
+      if (p[k] !== p[k]) {
+        let j = k; while (j < e && p[j] !== p[j]) j++;
+        if (j - k >= gap && k > cuts.at(-1) + minLen && e - j >= minLen) cuts.push(j);
+        k = j;
+      } else {
+        if (k > cuts.at(-1) + minLen && e - k > minLen) {
+          const lo = Math.max(s, k - 15), hi = Math.min(e, k + 15);
+          let mn = Infinity; for (let q = lo; q < hi; q++) mn = Math.min(mn, db[q]);
+          if (db[k] === mn) {
+            let ml = -Infinity, mr = -Infinity;
+            for (let q = lo; q < k; q++) ml = Math.max(ml, db[q]);
+            for (let q = k; q < hi; q++) mr = Math.max(mr, db[q]);
+            if (ml - db[k] > dip && mr - db[k] > dip) cuts.push(k);
+          }
+        }
+        k++;
       }
     }
-    out.push({ start: +(n.s / FPS).toFixed(3), end: +(n.e / FPS).toFixed(3), midi, onset: n.onset });
+    cuts.push(e);
+    for (let i = 0; i + 1 < cuts.length; i++) if (cuts[i + 1] - cuts[i] >= minLen) out.push({ start: cuts[i] / FPS, end: cuts[i + 1] / FPS, midi: m });
   }
-  // join a note split in two without a new syllable (same pitch, no onset, touching)
-  const joined = [];
-  for (const n of out) {
-    const last = joined[joined.length - 1];
-    if (last && last.midi === n.midi && !n.onset && n.start - last.end < 0.06) last.end = n.end;
-    else joined.push({ ...n });
-  }
-  const med = median(joined.map((n) => n.midi)) || 60;
-  const final = joined.filter((n) => Math.abs(n.midi - med) <= 14).map(({ start, end, midi }) => ({ start, end, midi }));
-  return { notes: final, stats };
+  return out;
+}
+
+// Bar/beat tidy-up: starts and ends within 45 ms of a 16th-note line snap to it.
+export function snapToBeat(notes, beat) {
+  if (!beat) return notes.map((n) => ({ start: +n.start.toFixed(3), end: +n.end.toFixed(3), midi: n.midi }));
+  const g = beat.beat / 4, bar = beat.beat * 4;
+  const t0 = beat.firstDownbeat - Math.ceil(beat.firstDownbeat / bar) * bar;
+  const snap = (t) => { const q = t0 + Math.round((t - t0) / g) * g; return Math.abs(q - t) < 0.045 ? q : t; };
+  const out = notes.map((n) => ({ ...n, start: snap(n.start), end: snap(n.end) })).filter((n) => n.end - n.start > 0.06);
+  for (let i = 0; i + 1 < out.length; i++) if (out[i].end > out[i + 1].start) out[i].end = out[i + 1].start;
+  return out.map((n) => ({ start: +n.start.toFixed(3), end: +n.end.toFixed(3), midi: n.midi }));
 }

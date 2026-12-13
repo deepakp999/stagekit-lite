@@ -171,7 +171,7 @@ export async function pickFiles() {
   return new Promise((resolve) => {
     const files = new P.DocsView(P.ViewId.DOCS).setMimeTypes(AUDIO_MIMES).setIncludeFolders(true).setSelectFolderEnabled(false);
     const recent = new P.DocsView(P.ViewId.RECENTLY_PICKED).setMimeTypes(AUDIO_MIMES);
-    new P.PickerBuilder()
+    const builder = new P.PickerBuilder()
       .setTitle("Choose songs (audio files or saved .stagekit.zip)")
       .addView(files)
       .addView(recent)
@@ -183,11 +183,24 @@ export async function pickFiles() {
       .setOrigin(location.origin)
       .setCallback((data) => {
         if (data.action === P.Action.PICKED) {
-          resolve((data.docs || []).map((d) => ({ id: d.id, name: d.name, mimeType: d.mimeType, sizeBytes: d.sizeBytes })));
-        } else if (data.action === P.Action.CANCEL) resolve([]);
-      })
-      .build()
-      .setVisible(true);
+          done((data.docs || []).map((d) => ({ id: d.id, name: d.name, mimeType: d.mimeType, sizeBytes: d.sizeBytes })));
+        } else if (data.action === P.Action.CANCEL) done([]);
+      });
+    const picker = builder.build();
+    // Google's picker sometimes shows "Can't access your Google Account" (Safari blocking its cookies)
+    // with no way out. Our own Close button always sits on top of it.
+    const close = document.createElement("button");
+    close.className = "picker-close"; close.type = "button"; close.textContent = "✕ Close";
+    close.onclick = () => done([]);
+    let finished = false;
+    function done(list) {
+      if (finished) return; finished = true;
+      try { picker.setVisible(false); picker.dispose(); } catch {}
+      close.remove();
+      resolve(list);
+    }
+    picker.setVisible(true);
+    document.body.appendChild(close);
   });
 }
 

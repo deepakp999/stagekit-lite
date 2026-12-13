@@ -1662,7 +1662,7 @@ function renderPiano() {
   pianoView ||= new PianoView($("#staffCanvas"), $("#rollCanvas"));
   pianoSynth ||= new PianoSynth(engine.ctx, engine.master);
   const vi = vocalIndex();
-  if (current.melody && (current.melody.version || 1) < 3) current.melody = null; // older, less accurate finder
+  if (current.melody && (current.melody.version || 1) < 4) current.melody = null; // older, less accurate finder
   const mel = current.melody?.notes;
   const ready = !!mel?.length;
   $("#pianoView").hidden = !ready;
@@ -1697,6 +1697,15 @@ function pianoDataFor() {
   pianoView.setData(current?.melody?.notes || [], a ? chordNotesForStaff(a.chords, current?.melody?.beat) : [], a ? keyUsesFlats(a.key, engine.semitones) : false);
 }
 
+// Pitch models that vote on the melody. Phones skip RMVPE (186 MB, heavy) and use the two lighter ones.
+function pitchModels() {
+  const hf = (repo, file) => (/^(localhost|127\.)/.test(location.hostname) ? `https://huggingface.co/${repo}/resolve/main/${file}` : `/hf/${repo}/resolve/main/${file}`);
+  const list = [];
+  if (!IS_MOBILE) list.push({ kind: "rmvpe", label: "RMVPE", url: hf("Scicom-intl/rmvpe-onnx", "rmvpe.onnx"), threshold: 0.35 });
+  list.push({ kind: "fcpe", label: "FCPE", url: hf("Scicom-intl/fcpe-onnx", "fcpe.onnx"), threshold: 0.33 });
+  list.push({ kind: "crepe", label: "CREPE", url: hf("Scicom-intl/crepe-onnx", "crepe-tiny.onnx"), threshold: 0.58 });
+  return list;
+}
 async function findMelody() {
   const vi = vocalIndex();
   if (!current || vi < 0 || pianoJob) return;
@@ -1706,22 +1715,24 @@ async function findMelody() {
   pianoJob = song.id; renderPiano();
   const bar = $("#pianoProg > div");
   try {
+    let beat = null;
+    try { beat = await beatOf(song); } catch {}
     const t = engine.tracks[vi].original;
-    const off = new OfflineAudioContext(1, Math.ceil(t.duration * 22050), 22050);
+    const off = new OfflineAudioContext(1, Math.ceil(t.duration * 16000), 16000);
     const src = off.createBufferSource(); src.buffer = t; src.connect(off.destination); src.start(0);
     const signal = (await off.startRendering()).getChannelData(0).slice();
     const notes = await new Promise((resolve, reject) => {
       const w = new Worker(new URL("./melody-worker.js", import.meta.url), { type: "module" });
       w.onmessage = (e) => {
-        if (e.data.progress != null) bar.style.width = `${Math.round(e.data.progress * 100)}%`;
+        if (e.data.progress != null) { bar.style.width = `${Math.round(e.data.progress * 100)}%`; if (e.data.status) $("#pianoMsg").textContent = e.data.status; }
         else if (e.data.error) { w.terminate(); reject(new Error(e.data.error)); }
         else { w.terminate(); resolve(e.data.notes); }
       };
       w.onerror = (e) => { w.terminate(); reject(new Error(e.message || "Melody finder failed")); };
-      w.postMessage({ signal, key: song.analysis?.key || null, modelUrl: new URL("../models/basic-pitch.onnx", import.meta.url).href }, [signal.buffer]);
+      w.postMessage({ signal, key: song.analysis?.key || null, beat, models: pitchModels() }, [signal.buffer]);
     });
     const fresh = (await getSong(song.id)) || song;
-    fresh.melody = { notes, version: 3, created: Date.now() };
+    fresh.melody = { notes, version: 4, beat, created: Date.now() };
     fresh.unsaved = true;
     await saveSong(fresh);
     if (current?.id === song.id) { current.melody = fresh.melody; current.unsaved = true; renderBackup(); }
@@ -1737,8 +1748,9 @@ document.querySelectorAll("#pView [data-view]").forEach((b) => (b.onclick = () =
 
 // ---- sheet music (engraved) ----
 var sheet = null; // { songId, shift, width, score, systems, line }
-async function songBeat(song) {
+async function beatOf(song) {
   if (song.melody?.beat) return song.melody.beat;
+  if (!song.analysis) { try { await detectChords(); } catch {} }
   const music = engine.tracks.filter((t) => !/vocal|voice/i.test(t.name));
   const use = music.length ? music : engine.tracks;
   const dur = Math.max(...use.map((t) => t.original.duration)), SR = 11025;
@@ -1749,6 +1761,7 @@ async function songBeat(song) {
   if (beat && song.melody) { song.melody.beat = beat; saveSong(song); }
   return beat;
 }
+const songBeat = beatOf;
 function scoreFor(song, shift) {
   const a = song.analysis;
   return buildScore(song.melody.notes, a ? chordNotesForStaff(a.chords, song.melody.beat) : [], song.melody.beat, shift, a?.key);

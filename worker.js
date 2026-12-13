@@ -15,6 +15,9 @@ const HF_REPOS = new Set([
   "onnx-community/whisper-base",
   "onnx-community/whisper-small",
   "csukuangfj/sherpa-onnx-spleeter-2stems-int8",
+  "Scicom-intl/rmvpe-onnx",
+  "Scicom-intl/fcpe-onnx",
+  "Scicom-intl/crepe-onnx",
 ]);
 
 function hfUpstream(pathname) {
