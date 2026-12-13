@@ -881,7 +881,7 @@ document.querySelectorAll(".seg [data-shape]").forEach((b) => (b.onclick = () =>
 function updateChordNow(force = false) {
   const a = current?.analysis;
   if (!showChords || !a || $("#chordPanel").hidden) return;
-  const t = engine.position * engine.tempo; // chord times are in the original song's time
+  const t = engine.heard * engine.tempo; // chord times are in the original song's time
   const ch = a.chords;
   let i = chordIdx >= 0 && chordIdx < ch.length && ch[chordIdx].start <= t ? chordIdx : 0;
   while (i < ch.length - 1 && ch[i].end <= t) i++;
@@ -1110,7 +1110,7 @@ function updateLyricNow(force = false) {
   if (!showLyrics || !L?.lines.length || $("#lyricsView").hidden) return;
   const box = $("#lyricsLines");
   if (box.classList.contains("editing")) return;
-  const t = engine.position * engine.tempo;
+  const t = engine.heard * engine.tempo;
   let i = -1;
   if (lyrSyncing) return;
   for (let k = 0; k < L.lines.length; k++) {
@@ -1206,7 +1206,7 @@ function syncNext() {
   if (!lyrSyncing || !L) return;
   const ln = L.lines[lyrSyncing.i];
   if (!ln) return stopSync();
-  ln.start = Math.max(0, engine.position * engine.tempo - 0.25); // a tap lands a little after the line starts
+  ln.start = Math.max(0, engine.heard * engine.tempo - 0.25); // a tap lands a little after the line starts
   const el = $("#lyricsLines").children[lyrSyncing.i];
   el?.classList.remove("untimed");
   lyrSyncing.i++;
@@ -1710,7 +1710,7 @@ function renderPiano() {
     const song = current; renderPiano.beatJob = true;
     songBeat(song).then(() => { if (current?.id === song.id) pianoDataFor(); }).catch(() => {}).finally(() => (renderPiano.beatJob = false));
   }
-  pianoView.draw(engine.position * engine.tempo, engine.semitones);
+  pianoView.draw(engine.heard * engine.tempo, engine.semitones);
 }
 function pianoDataFor() {
   const a = current?.analysis;
@@ -1855,7 +1855,7 @@ $("#pSinger").onclick = () => {
 // Called every frame from the player loop.
 function pianoTick() {
   if (!pianoView || !current?.melody?.notes?.length) return;
-  const t = engine.position * engine.tempo;
+  const t = engine.heard * engine.tempo;
   if (activeTab === "piano" && !$("#pianoView").hidden) {
     if (current.analysis && !pianoView.chords.length) pianoDataFor();
     pianoView.draw(t, engine.semitones);
@@ -1866,10 +1866,10 @@ function pianoTick() {
   if (activeTab === "piano" && pianoOpts.view === "sheet") { if (sheet && sheet.shift !== engine.semitones) showSheet(); markSheetBar(t); }
   const playM = pianoOpts.play === "melody" || pianoOpts.play === "both", playC = pianoOpts.play === "chords" || pianoOpts.play === "both";
   if (!engine.playing || (!playM && !playC)) return;
-  const ahead = 0.35 * engine.tempo, now = engine.ctx.currentTime;
+  const ahead = 0.35 * engine.tempo, now = engine.ctx.currentTime, tp = engine.position * engine.tempo; // sound is scheduled on the audio clock
   const at = (s) => engine.startedAt + (s / engine.tempo - engine.offset);
   const sched = (key, midi, s, e, vel) => {
-    if (pianoSynth.done.has(key) || s < t - 0.03 || s > t + ahead) return;
+    if (pianoSynth.done.has(key) || s < tp - 0.03 || s > tp + ahead) return;
     pianoSynth.done.add(key);
     pianoSynth.note(midi + engine.semitones, Math.max(now, at(s)), (e - s) / engine.tempo, vel);
   };
@@ -2044,3 +2044,16 @@ renderPractice();
 hydrateIcons();
 initAnalytics();
 initAds();
+
+// Bluetooth delay: picture (falling notes, sheet, chords, lyrics) waits this much longer for the sound.
+{
+  let ms = 0; try { ms = +localStorage.getItem("skl-sync-ms") || 0; } catch {}
+  const set = (v) => {
+    ms = Math.max(0, Math.min(500, v)); engine.extraLatency = ms / 1000;
+    $("#syncVal").textContent = `${ms} ms`;
+    try { localStorage.setItem("skl-sync-ms", String(ms)); } catch {}
+  };
+  $("#syncMinus").onclick = () => { set(ms - 25); track("sync_delay", { ms }); };
+  $("#syncPlus").onclick = () => { set(ms + 25); track("sync_delay", { ms }); };
+  set(ms);
+}

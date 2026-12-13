@@ -20,6 +20,15 @@ export class Engine {
     return this.tracks.reduce((m, t) => Math.max(m, t.buffer.duration), 0);
   }
 
+  // Where the listener actually is: the speakers (and Bluetooth even more) play a little after
+  // the audio clock, so anything drawn in time with the music should use this, not position.
+  get heard() {
+    const p = this.position;
+    if (!this.playing) return p;
+    const lat = Math.min(0.8, (this.ctx.outputLatency || 0) + (this.ctx.baseLatency || 0) + (this.extraLatency || 0));
+    return Math.max(0, p - lat);
+  }
+
   get position() {
     if (!this.playing) return this.offset;
     return Math.min(this.duration, this.offset + (this.ctx.currentTime - this.startedAt));
