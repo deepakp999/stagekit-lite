@@ -366,3 +366,10 @@ body:not(.practice) .practice-only { display: none !important; }
 .menu { box-shadow: 0 18px 50px -12px rgba(0,0,0,.7), 0 0 0 1px var(--line) !important; z-index: 60; }
 .menu { background: var(--panel) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; opacity: 1 !important; }
 :root:not([data-theme="light"]) .menu { background: #141821 !important; }
+/* Frosted-glass menu. The top bar's blur moves to a background layer, otherwise the menu (inside it)
+   could only blur the bar itself and page text would show through sharp. */
+.topbar { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: transparent !important; isolation: isolate; }
+.topbar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--topbg); backdrop-filter: saturate(140%) blur(14px); -webkit-backdrop-filter: saturate(140%) blur(14px); border-bottom: 1px solid var(--line); }
+.menu { background: rgba(20, 24, 33, .72) !important; backdrop-filter: blur(28px) saturate(170%) !important; -webkit-backdrop-filter: blur(28px) saturate(170%) !important; border: 1px solid rgba(255,255,255,.10) !important; }
+:root[data-theme="light"] .menu { background: rgba(255, 255, 255, .72) !important; border-color: rgba(255,255,255,.9) !important; }
+dialog { background: color-mix(in srgb, var(--panel) 78%, transparent) !important; backdrop-filter: blur(28px) saturate(170%) !important; -webkit-backdrop-filter: blur(28px) saturate(170%) !important; }
