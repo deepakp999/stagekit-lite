@@ -1,0 +1,4 @@
+Demo song: "Honey Just Don't" — song/lyrics by Ciera Hoover, remix by Stefan Kartenburg.
+Licensed under Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/).
+Source: https://opengameart.org/node/110830
+Changes: a 66-second excerpt (0:06–1:12) with fades, separated into vocals and music with UVR MDX-Net Inst HQ 3, encoded as MP3.

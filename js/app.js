@@ -35,7 +35,9 @@ const AUDIO_RE = /\.(mp3|wav|flac|m4a|aac|ogg|opus|webm)$/i;
 async function renderLibrary() {
   const songs = await listSongs();
   const ul = $("#library");
-  ul.innerHTML = songs.length ? "" : `<li class="muted small none">Songs you add appear here.</li>`;
+  ul.innerHTML = songs.length ? "" : `<li class="muted small none">Songs you add appear here.</li><li class="none"><button class="btn demo" data-i="play">Try a demo song</button></li>`;
+  ul.querySelector(".demo")?.addEventListener("click", () => loadDemo());
+  hydrateIcons(ul);
   for (const s of songs) {
     const li = document.createElement("li");
     li.className = current?.id === s.id ? "active" : "";
@@ -1496,6 +1498,19 @@ function setPractice(on) {
   track("practice_mode", { on });
 }
 $("#practiceBtn").onclick = () => setPractice(!practice);
+async function loadDemo() {
+  setBusy("Loading the demo song…");
+  try {
+    const res = await fetch("demo/honey-just-dont.stagekit.zip");
+    if (!res.ok) throw new Error("Couldn't load the demo song. Check your connection.");
+    const song = await importSongFile(new File([await res.blob()], "demo.stagekit.zip"));
+    await renderLibrary();
+    await openSong(song.id);
+    track("demo_open");
+    toast("Demo loaded with the voice turned off. Press play and sing along, or tap M on Vocals to hear the singer. Song: “Honey Just Don't” by Ciera Hoover (CC BY).");
+  } catch (e) { toast(e.message); } finally { setBusy(null); }
+}
+$("#demoBtn").onclick = loadDemo;
 $("#countInBtn").onclick = () => { countIn = !countIn; try { localStorage.setItem("skl-countin", countIn ? "1" : "0"); } catch {} renderPractice(); };
 $("#speedUpBtn").onclick = () => {
   speedUp = !speedUp; loopReps = 0;
