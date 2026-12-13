@@ -347,3 +347,7 @@ body:not(.practice) .practice-only { display: none !important; }
 .barmark::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--p, 0) * 100%); width: 2px; background: #2bb3a6; border-radius: 2px; }
 #sheetMeta { margin: 0 0 8px; }
 @media (max-width: 760px) { .piano-ctrls .seg button { padding: 5px 9px; font-size: .78rem; } .sheet { max-height: 420px; } }
+/* equalizer v3: bars spread out from the play button with loudness and drum hits */
+.dock.is-playing .eq i { opacity: .15; }
+.eq { -webkit-mask-image: none; mask-image: none; }
+.warm-note { margin: -4px 0 10px; }

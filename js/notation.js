@@ -16,6 +16,8 @@ export async function loadPdf() {
   await loadScript(new URL("./vendor/svg2pdf.umd.min.js", import.meta.url).href);
 }
 
+import { melodyLift } from "./pianoroll.js";
+
 // ---- tempo & beat ----
 // signal: mono Float32Array of the backing music at `sr`. chords: [{start}] used to find the downbeat.
 export function estimateBeat(signal, sr, chords = []) {
@@ -116,8 +118,7 @@ export function buildScore(melody, chords, beat, shift, key) {
     }
     return ev.filter((x) => x.e > x.s);
   };
-  const ms = melody.map((n) => n.midi).sort((a, b) => a - b);
-  const up = ms.length && ms[ms.length >> 1] < 62 ? 12 : 0;
+  const up = melodyLift(melody);
   // Melody on an 8th-note grid with sung legato: short gaps are absorbed into the note before, so the
   // page reads like a singer's part rather than a robot transcript.
   const g8 = g * 2;
@@ -186,7 +187,7 @@ export function renderScore(container, score, { width, barsPerLine }) {
       const i = first + k, w = bw + (k === 0 ? head : 0);
       const st = new VF.Stave(x, 20, w), sb = new VF.Stave(x, 130, w);
       if (k === 0) {
-        st.addClef("treble", undefined, score.octaveUp ? "8vb" : undefined).addKeySignature(score.key.name);
+        st.addClef("treble").addKeySignature(score.key.name);
         sb.addClef("bass").addKeySignature(score.key.name);
         if (i === 0) { st.addTimeSignature("4/4"); sb.addTimeSignature("4/4"); }
       }

@@ -6,7 +6,7 @@ import { initAds } from "./ads.js";
 import { initAnalytics, track } from "./analytics.js";
 import { ic, hydrateIcons, setIconLabel } from "./icons.js";
 import { guitarSVG, pianoSVG, chordNotes } from "./shapes.js";
-import { PianoView, PianoSynth, chordNotesForStaff } from "./pianoroll.js";
+import { PianoView, PianoSynth, chordNotesForStaff, melodyLift, chordRoot } from "./pianoroll.js";
 import { loadVexFlow, estimateBeat, buildScore, renderScore, scoreToPdf } from "./notation.js";
 import { separate, isModelCached, isLiteModelCached, isCleanModelCached, hasWebGPU } from "./separate.js";
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER, MDX } from "./config.js";
@@ -557,6 +557,15 @@ setInterval(syncWakeLock, 1000);
 // (When the phone kills the page for memory, this never runs, so real crashes are still caught.)
 addEventListener("pagehide", () => { try { localStorage.removeItem("skl-clean-running-v5"); } catch {} });
 document.addEventListener("visibilitychange", syncWakeLock);
+// Leaving the app (or a phone call) stops Web Audio on phones. Pause cleanly so Play works when you come back.
+function pauseForBackground() {
+  if (!engine.playing) return;
+  engine.pause(); pianoSynth?.stopAll(); updateLabels(); syncWakeLock();
+}
+const IS_IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+document.addEventListener("visibilitychange", () => { if (document.hidden && IS_IOS) pauseForBackground(); });
+engine.ctx.onstatechange = () => { if (engine.ctx.state !== "running") pauseForBackground(); };
+engine.onResumed = () => { updateLabels(); syncWakeLock(); };
 
 function okOnThisDevice(what, mb) {
   if (!LOW_MEMORY) return true;
@@ -642,8 +651,17 @@ function sepStatus(m) {
   else if (m.phase === "saving") { title.textContent = "Saving the parts…"; detail.textContent = "Saving to this browser — usually a few seconds"; bar.style.width = "99%"; }
 }
 
+// The AI features work the phone hard; keep them to songs of a sensible length.
+const MAX_AI_MIN = 8;
+function tooLongForAI(what) {
+  const min = engine.duration / 60;
+  if (min <= MAX_AI_MIN) return false;
+  toast(`${what} works on songs up to ${MAX_AI_MIN} minutes. This one is ${Math.round(min)} minutes. Trim it first, or use a shorter version.`);
+  return true;
+}
 async function startSeparation(mode = "full") {
   if (!current || sepJob) return;
+  if (tooLongForAI("Splitting")) return;
   const busy = busyWithOtherJob("stems");
   if (busy) return toast(busy);
   if (mode === "clean" && !okOnThisDevice("Clean vocals + music", (await isCleanModelCached(IS_MOBILE)) ? 0 : (IS_MOBILE ? MDX.smallMb : MDX.mb))) return;
@@ -944,6 +962,7 @@ async function refreshModelOptions() {
 }
 
 async function startLyrics() {
+  if (tooLongForAI("Writing out lyrics")) return;
   const busy = busyWithOtherJob("lyrics");
   if (busy) return toast(busy);
   if (!okOnThisDevice("Writing out lyrics", (await whisperCached($("#lyrModel").value)) ? 0 : WHISPER_MODELS[$("#lyrModel").value].mb.cpu)) return;
@@ -1570,6 +1589,8 @@ function setupEq() {
     eqAn = engine.ctx.createAnalyser();
     eqAn.fftSize = 1024; eqAn.smoothingTimeConstant = 0.25;
     engine.master.connect(eqAn);
+    // Safari only processes nodes that lead to the speakers: route through a silent gain.
+    const mute = engine.ctx.createGain(); mute.gain.value = 0; eqAn.connect(mute).connect(engine.ctx.destination);
     eqData = new Float32Array(eqAn.frequencyBinCount);
     // Bars mirror around the play button: bass in the middle, treble at the edges (log-spaced bands).
     const half = Math.ceil(eqBars.length / 2), lo = 2, hi = 300;
@@ -1581,29 +1602,50 @@ function setupEq() {
     });
   } catch { eqAn = null; }
 }
+var eqTd = null, eqLoud = { lo: -60, hi: -10 }, eqBassAvg = 0, eqPulse = 0, eqSpread = 0;
 function drawEq() {
   if (!eqAn || $("#dock").hidden) return;
   const live = engine.playing;
-  if (live) eqAn.getFloatFrequencyData(eqData);
+  const half = (eqBars.length - 1) / 2;
+  if (live) {
+    eqAn.getFloatFrequencyData(eqData);
+    eqTd ||= new Float32Array(eqAn.fftSize);
+    eqAn.getFloatTimeDomainData(eqTd);
+    let e = 0; for (let k = 0; k < eqTd.length; k++) e += eqTd[k] * eqTd[k];
+    const db = 10 * Math.log10(e / eqTd.length + 1e-12);
+    eqLoud.lo = db < eqLoud.lo ? db : eqLoud.lo + (db - eqLoud.lo) * 0.01;
+    eqLoud.hi = db > eqLoud.hi ? db : eqLoud.hi - (eqLoud.hi - db) * 0.01;
+    const loud = Math.min(1, Math.max(0, (db - eqLoud.lo) / Math.max(10, eqLoud.hi - eqLoud.lo)));
+    // drum/bass hits: sudden rise in the low bins
+    let bass = 0; for (let k = 1; k < 8; k++) bass += Math.pow(10, eqData[k] / 20);
+    if (bass > eqBassAvg * 1.35 && bass > 1e-4) eqPulse = 1;
+    eqBassAvg = eqBassAvg * 0.9 + bass * 0.1;
+    eqPulse *= 0.86;
+    const target = Math.min(1, 0.15 + loud * 0.65 + eqPulse * 0.35);
+    eqSpread += (target - eqSpread) * (target > eqSpread ? 0.6 : 0.15);
+  } else eqSpread *= 0.85;
   for (let i = 0; i < eqBars.length; i++) {
     let v = 0;
     if (live) {
       const [a, b] = eqBands[i];
       let db = -140;
       for (let k = a; k < b; k++) db = Math.max(db, eqData[k]);
-      // Each bar keeps its own moving range (auto-gain), so it swings with the music instead of sitting high.
       const st = eqRange[i];
       st.lo = db < st.lo ? db : st.lo + (db - st.lo) * 0.02;
       st.hi = db > st.hi ? db : st.hi - (st.hi - db) * 0.015;
-      const span = Math.max(12, st.hi - st.lo);
-      v = Math.min(1, Math.max(0, (db - st.lo) / span));
-      v = v * v; // more contrast between quiet and loud moments
+      const band = Math.min(1, Math.max(0, (db - st.lo) / Math.max(12, st.hi - st.lo)));
+      // bars light up outward from the play button as the music gets louder or a drum hits
+      const d = Math.abs(i - half) / half;
+      const mask = Math.min(1, Math.max(0, (eqSpread - d) / 0.18 + 0.2));
+      v = mask * (0.35 + 0.65 * band) * (1 + eqPulse * 0.4 * (1 - d));
     }
     const prev = eqLevels[i];
-    const next = v > prev ? prev + (v - prev) * 0.8 : prev + (v - prev) * 0.3; // snappy attack, quick release
+    const next = v > prev ? prev + (v - prev) * 0.75 : prev + (v - prev) * 0.25;
     if (Math.abs(next - prev) < 0.002 && !live) continue;
     eqLevels[i] = next;
-    eqBars[i].style.transform = `scaleY(${(0.12 + next * 1.35).toFixed(3)})`;
+    eqBars[i].style.transform = `scaleY(${(0.06 + Math.min(1.3, next) * 1.1).toFixed(3)})`;
+    if (live) eqBars[i].style.setProperty("opacity", (0.15 + Math.min(1, next) * 0.85).toFixed(2), "important");
+    else eqBars[i].style.removeProperty("opacity");
   }
 }
 setupEq();
@@ -1651,6 +1693,7 @@ function pianoDataFor() {
 async function findMelody() {
   const vi = vocalIndex();
   if (!current || vi < 0 || pianoJob) return;
+  if (tooLongForAI("Finding the melody")) return;
   const song = current;
   pianoJob = song.id; renderPiano();
   const bar = $("#pianoProg > div");
@@ -1718,7 +1761,7 @@ async function showSheet(force = false) {
     const barsPerLine = width < 520 ? 2 : width < 900 ? 3 : 4;
     const systems = renderScore(box, score, { width, barsPerLine });
     sheet = { songId: song.id, shift, width, score, systems, line: -1, hasChords: !!song.analysis };
-    $("#sheetMeta").textContent = `About ${score.bpm} beats per minute · 4/4 · key of ${score.key.name}${score.key.name.length ? "" : ""}${score.octaveUp ? " · melody written an octave higher" : ""}`;
+    $("#sheetMeta").textContent = `About ${score.bpm} beats per minute · 4/4 · key of ${score.key.name}${score.key.name.length ? "" : ""}${score.octaveUp ? " · melody raised an octave for piano" : ""}`;
   } catch (e) { $("#sheetMeta").textContent = e?.message || "Couldn't write the sheet music."; }
 }
 function markSheetBar(t) {
@@ -1782,11 +1825,13 @@ function pianoTick() {
     pianoSynth.done.add(key);
     pianoSynth.note(midi + engine.semitones, Math.max(now, at(s)), (e - s) / engine.tempo, vel);
   };
-  if (playM) current.melody.notes.forEach((n, i) => sched(`m${i}`, n.midi, n.start, n.end, 0.5));
+  pianoSynth.load(new URL("../piano/", import.meta.url).href);
+  const up = melodyLift(current.melody.notes);
+  if (playM) current.melody.notes.forEach((n, i) => sched(`m${i}`, n.midi + up, n.start, n.end, 0.9));
   if (playC && current.analysis) current.analysis.chords.forEach((c, i) => {
     if (c.root < 0) return;
-    const r = 48 + c.root;
-    [r, r + (c.minor ? 3 : 4), r + 7].forEach((m, j) => sched(`c${i}_${j}`, m, c.start, c.end, 0.18));
+    const r = chordRoot(c.root);
+    [r, r + (c.minor ? 3 : 4), r + 7].forEach((m, j) => sched(`c${i}_${j}`, m, c.start, c.end, 0.42));
   });
 }
 

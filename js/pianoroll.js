@@ -14,7 +14,7 @@ function staffStep(m, flats) {
 // Chords become block triads in the bass clef (root between C3 and B3).
 export function chordNotesForStaff(chords) {
   return chords.filter((c) => c.root >= 0).map((c) => {
-    const r = (c.root >= 7 ? 36 : 48) + c.root; // keeps the triad inside the bass staff
+    const r = chordRoot(c.root); // keeps the triad inside the bass staff, below the melody
     return { start: c.start, end: c.end, notes: [r, r + (c.minor ? 3 : 4), r + 7] };
   });
 }
@@ -29,8 +29,7 @@ export class PianoView {
   setData(melody, chords, flats) {
     this.melody = melody || []; this.chords = chords || []; this.flats = flats;
     // Low (male) voices read better written an octave up on the treble clef, as in printed vocal parts.
-    const ms = this.melody.map((n) => n.midi).sort((a, b) => a - b);
-    this.octUp = ms.length && ms[ms.length >> 1] < 62 ? 12 : 0;
+    this.octUp = melodyLift(this.melody);
   }
 
   _size(c) {
@@ -98,13 +97,14 @@ export class PianoView {
     const t0 = t - this.window * 0.3, t1 = t + this.window * 0.7;
     for (const c of this.chords) if (c.end > t0 && c.start < t1) for (const m of c.notes) head(m + shift, c.start, c.end, true, col.chord);
     for (const n of this.melody) if (n.end > t0 && n.start < t1) head(n.midi + shift + this.octUp, n.start, n.end, false, col.accent);
-    if (this.octUp) { g.fillStyle = col.muted; g.font = "10px system-ui"; g.fillText("8", 26, trebleBottom + gap * 2.4); }
+
   }
 
   _drawRoll(t, shift) {
     const { g, w, h } = this._size(this.roll), col = this._colors();
     g.clearRect(0, 0, w, h);
-    const all = [...this.melody.map((n) => n.midi), ...this.chords.flatMap((c) => c.notes)].map((m) => m + shift);
+    const up = this.octUp || 0;
+    const all = [...this.melody.map((n) => n.midi + up), ...this.chords.flatMap((c) => c.notes)].map((m) => m + shift);
     let lo = Math.min(...all, 48), hi = Math.max(...all, 72);
     lo = Math.floor(lo / 12) * 12; hi = Math.ceil((hi + 1) / 12) * 12 - 1;
     const whites = []; for (let m = lo; m <= hi; m++) if (!isBlack(m)) whites.push(m);
@@ -129,7 +129,7 @@ export class PianoView {
       g.shadowBlur = 0; g.globalAlpha = 1;
     };
     for (const c of this.chords) if (c.end > t && c.start < t + this.lookahead) for (const m of c.notes) bar(m + shift, c.start, c.end, col.chord, 0.75);
-    for (const n of this.melody) if (n.end > t && n.start < t + this.lookahead) bar(n.midi + shift, n.start, n.end, col.accent, 0.95);
+    for (const n of this.melody) if (n.end > t && n.start < t + this.lookahead) bar(n.midi + shift + up, n.start, n.end, col.accent, 0.95);
     // keyboard
     for (const m of whites) {
       const k = keyX(m), on = active.get(m);
@@ -156,32 +156,77 @@ function roundRect(g, x, y, w, h, r) {
   g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
 }
 
-// Small piano-like synth. Notes are scheduled a little ahead and cancelled on pause/seek.
+// Piano playback with real grand-piano samples (Salamander Grand Piano, CC BY 3.0), loaded on first use.
+// Until the samples arrive (or if they fail), a simple built-in tone is used.
+const SAMPLES = [];
+for (const o of [2, 3, 4, 5]) for (const [n, pc] of [["C", 0], ["Ds", 3], ["Fs", 6], ["A", 9]]) SAMPLES.push({ name: `${n}${o}`, midi: (o + 1) * 12 + pc });
+SAMPLES.push({ name: "C6", midi: 84 });
+
 export class PianoSynth {
   constructor(ctx, dest) {
-    this.ctx = ctx; this.out = ctx.createGain(); this.out.gain.value = 0.5; this.out.connect(dest);
+    this.ctx = ctx;
+    this.comp = ctx.createDynamicsCompressor();
+    this.comp.threshold.value = -18; this.comp.ratio.value = 3; this.comp.attack.value = 0.003; this.comp.release.value = 0.2;
+    this.out = ctx.createGain(); this.out.gain.value = 1.8;
+    this.out.connect(this.comp).connect(dest);
     this.live = new Set(); this.done = new Set();
+    this.buffers = new Map(); this.loading = null;
+  }
+  load(baseUrl) {
+    return (this.loading ||= Promise.all(SAMPLES.map(async (s) => {
+      try {
+        const r = await fetch(`${baseUrl}${s.name}.mp3`);
+        this.buffers.set(s.midi, await this.ctx.decodeAudioData(await r.arrayBuffer()));
+      } catch {}
+    })));
   }
   note(midi, when, dur, vel) {
-    const c = this.ctx, f = 440 * Math.pow(2, (midi - 69) / 12);
-    const g = c.createGain(), o1 = c.createOscillator(), o2 = c.createOscillator(), lp = c.createBiquadFilter();
-    o1.type = "triangle"; o1.frequency.value = f; o2.type = "sine"; o2.frequency.value = f * 2;
-    const g2 = c.createGain(); g2.gain.value = 0.25;
-    lp.type = "lowpass"; lp.frequency.value = Math.min(9000, f * 6);
-    o1.connect(lp); o2.connect(g2).connect(lp); lp.connect(g).connect(this.out);
-    const end = when + Math.max(0.15, dur);
-    g.gain.setValueAtTime(0.0001, when);
-    g.gain.exponentialRampToValueAtTime(vel, when + 0.008);
-    g.gain.exponentialRampToValueAtTime(vel * 0.35, when + 0.35);
-    g.gain.setValueAtTime(vel * 0.35, Math.max(when + 0.35, end - 0.05));
-    g.gain.exponentialRampToValueAtTime(0.0001, end + 0.25);
-    o1.start(when); o2.start(when); o1.stop(end + 0.3); o2.stop(end + 0.3);
-    const rec = { o1, o2, g };
-    this.live.add(rec); o1.onended = () => this.live.delete(rec);
+    const c = this.ctx, end = when + Math.max(0.2, dur);
+    const g = c.createGain();
+    g.connect(this.out);
+    let nodes;
+    const near = [...this.buffers.keys()].reduce((b, m) => (b == null || Math.abs(m - midi) < Math.abs(b - midi) ? m : b), null);
+    if (near != null && Math.abs(near - midi) <= 3) {
+      const src = c.createBufferSource();
+      src.buffer = this.buffers.get(near);
+      src.playbackRate.value = Math.pow(2, (midi - near) / 12);
+      src.connect(g);
+      g.gain.setValueAtTime(vel, when);
+      g.gain.setValueAtTime(vel, Math.max(when + 0.05, end - 0.05));
+      g.gain.exponentialRampToValueAtTime(0.0001, end + 0.35);
+      src.start(when); src.stop(end + 0.4);
+      nodes = [src];
+    } else {
+      const f = 440 * Math.pow(2, (midi - 69) / 12);
+      const o1 = c.createOscillator(), o2 = c.createOscillator(), g2 = c.createGain(), lp = c.createBiquadFilter();
+      o1.type = "triangle"; o1.frequency.value = f; o2.type = "sine"; o2.frequency.value = f * 2; g2.gain.value = 0.25;
+      lp.type = "lowpass"; lp.frequency.value = Math.min(9000, f * 6);
+      o1.connect(lp); o2.connect(g2).connect(lp); lp.connect(g);
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.exponentialRampToValueAtTime(vel, when + 0.008);
+      g.gain.exponentialRampToValueAtTime(vel * 0.35, when + 0.35);
+      g.gain.setValueAtTime(vel * 0.35, Math.max(when + 0.35, end - 0.05));
+      g.gain.exponentialRampToValueAtTime(0.0001, end + 0.25);
+      o1.start(when); o2.start(when); o1.stop(end + 0.3); o2.stop(end + 0.3);
+      nodes = [o1, o2];
+    }
+    const rec = { nodes, g };
+    this.live.add(rec); nodes[0].onended = () => this.live.delete(rec);
   }
   stopAll() {
     const now = this.ctx.currentTime;
-    for (const r of this.live) { try { r.g.gain.cancelScheduledValues(now); r.g.gain.setTargetAtTime(0.0001, now, 0.02); r.o1.stop(now + 0.1); r.o2.stop(now + 0.1); } catch {} }
+    for (const r of this.live) { try { r.g.gain.cancelScheduledValues(now); r.g.gain.setTargetAtTime(0.0001, now, 0.02); r.nodes.forEach((n) => n.stop(now + 0.1)); } catch {} }
     this.live.clear(); this.done.clear();
   }
 }
+
+// Octave plan so the two hands never collide: chords (left hand) sit G2–F#3 as root triads,
+// the melody (right hand) is raised by octaves until its middle sits around G4 or higher.
+export function melodyLift(notes) {
+  const ms = notes.map((n) => n.midi).sort((a, b) => a - b);
+  if (!ms.length) return 0;
+  let up = 0;
+  while (ms[ms.length >> 1] + up < 65) up += 12;
+  return up;
+}
+export const chordRoot = (root) => (root >= 7 ? 36 : 48) + root;

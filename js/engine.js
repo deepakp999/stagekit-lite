@@ -49,7 +49,13 @@ export class Engine {
 
   play() {
     if (this.playing || !this.tracks.length) return;
-    if (this.ctx.state === "suspended") this.ctx.resume();
+    // iPhone "interrupts" audio when you switch apps; it must be resumed before anything can play again.
+    if (this.ctx.state !== "running") {
+      if (this._resuming) return;
+      this._resuming = true;
+      this.ctx.resume().catch(() => {}).finally(() => { this._resuming = false; if (this.ctx.state === "running") { this.play(); this.onResumed?.(); } });
+      return;
+    }
     if (this.offset >= this.duration - 0.05) this.offset = 0;
     const when = this.ctx.currentTime + 0.05;
     for (const t of this.tracks) {
