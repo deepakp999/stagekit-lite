@@ -357,3 +357,6 @@ body:not(.practice) .practice-only { display: none !important; }
 @media (max-width: 760px) { .eq { height: 40px !important; } }
 .transport .iconbtn { background: transparent; }
 .transport .iconbtn .i { filter: drop-shadow(0 0 6px var(--bg)); }
+.eq { height: 56px !important; }
+.eq i { height: 85% !important; }
+@media (max-width: 760px) { .eq { height: 56px !important; } }
