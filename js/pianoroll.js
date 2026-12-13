@@ -1,3 +1,4 @@
+import { chordIntervals } from "./chords.js";
 // Piano view: a grand staff (melody on the treble/G clef, chords on the bass/F clef) and a
 // falling-notes piano roll, both following the song. Plus a small piano synth to play the notes.
 
@@ -22,7 +23,7 @@ export function splitAtBars(chords, beat) {
       const next = t0 + (Math.floor((s - t0) / bar + 1e-6) + 1) * bar;
       const e = Math.min(c.end, next);
       const last = out[out.length - 1];
-      if (e - s < beat.beat * 0.6 && last && last.root === c.root && last.minor === c.minor && Math.abs(last.end - s) < 0.01) last.end = e; // no slivers
+      if (e - s < beat.beat * 0.6 && last && last.root === c.root && last.minor === c.minor && last.q === c.q && last.bass === c.bass && Math.abs(last.end - s) < 0.01) last.end = e; // no slivers
       else if (e - s >= beat.beat * 0.6) out.push({ ...c, start: s, end: e });
       else if (last && Math.abs(last.end - s) < 0.01) last.end = e;
       s = e;
@@ -33,7 +34,7 @@ export function splitAtBars(chords, beat) {
 export function chordNotesForStaff(chords, beat) {
   return splitAtBars(chords, beat).filter((c) => c.root >= 0).map((c) => {
     const r = chordRoot(c.root); // keeps the triad inside the bass staff, below the melody
-    return { start: c.start, end: c.end, notes: [r, r + (c.minor ? 3 : 4), r + 7] };
+    return { start: c.start, end: c.end, notes: chordIntervals(c).map((x) => r + x) };
   });
 }
 

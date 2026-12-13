@@ -10,7 +10,11 @@ import { PianoView, PianoSynth, chordNotesForStaff, melodyLift, chordRoot, split
 import { loadVexFlow, estimateBeat, buildScore, renderScore, scoreToPdf } from "./notation.js";
 import { separate, isModelCached, isLiteModelCached, isCleanModelCached, hasWebGPU } from "./separate.js";
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER, MDX } from "./config.js";
-import { SR as CHORD_SR, chordName, keyName, keyUsesFlats, noteName } from "./chords.js";
+import { chordName, chordIntervals, keyName, keyUsesFlats, noteName } from "./chords.js";
+const CHORD_SR = 22050; // Basic Pitch rate
+const CHORDS_VERSION = 2;
+let simpleChords = false;
+try { simpleChords = localStorage.getItem("skl-simple-chords") === "1"; } catch {}
 
 const $ = (s) => document.querySelector(s);
 const engine = new Engine();
@@ -783,21 +787,23 @@ async function detectChords() {
   if (!current || chordJob === current.id) return;
   const song = current;
   chordJob = song.id;
-  $("#chordStatus").textContent = "Finding the chords… (a few seconds)";
+  $("#chordStatus").textContent = "Listening for the chords…";
   try {
     const { signal, source } = await harmonySignal();
     const result = await new Promise((resolve, reject) => {
       const w = new Worker(new URL("./chords-worker.js", import.meta.url), { type: "module" });
       w.onmessage = (e) => {
+        if (e.data.progress != null && current?.id === song.id) $("#chordStatus").textContent = `Listening for the chords… ${Math.round(e.data.progress * 100)}%`;
         if (e.data.done) { w.terminate(); resolve(e.data.result); }
         else if (e.data.error) { w.terminate(); reject(new Error(e.data.error)); }
       };
       w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
-      w.postMessage({ signal }, [signal.buffer]);
+      w.postMessage({ signal, modelUrl: new URL("../models/basic-pitch.onnx", import.meta.url).href }, [signal.buffer]);
     });
     const fresh = await getSong(song.id);
     if (!fresh) return;
-    fresh.analysis = { ...result, source, version: 1 };
+    fresh.analysis = { ...result, source, version: CHORDS_VERSION };
+    track("chords_done", { method: result.method, source, n: result.chords.length });
     await saveSong(fresh);
     if (current?.id === song.id) { current.analysis = fresh.analysis; renderChords(); }
   } catch (e) {
@@ -814,7 +820,9 @@ function renderChords() {
   panel.hidden = !showChords || !current;
   chordIdx = -1;
   if (panel.hidden) return;
+  if (current.analysis && (current.analysis.version || 1) < CHORDS_VERSION && current.tracks.length) { delete current.analysis; delete current.melody?.beat; }
   const a = current.analysis;
+  document.querySelectorAll("[data-cstyle]").forEach((b) => b.setAttribute("aria-pressed", (b.dataset.cstyle === "simple") === simpleChords));
   const strip = $("#chordStrip");
   strip.innerHTML = "";
   if (!a) {
@@ -827,7 +835,7 @@ function renderChords() {
   $("#songKey").textContent = a.key ? keyName(a.key, shift) + (shift ? ` (orig. ${keyName(a.key)})` : "") : "–";
   a.chords.forEach((c, i) => {
     const b = document.createElement("button");
-    b.textContent = chordName(c, shift, flats);
+    b.textContent = chordName(c, shift, flats, simpleChords);
     if (c.root < 0) b.classList.add("nc");
     b.title = `Jump to ${fmt(c.start)}`;
     b.onclick = () => engine.seek(c.start / engine.tempo + 0.01);
@@ -854,7 +862,7 @@ function drawShapes(now, next, shift, flats) {
     $(el).innerHTML = shapeMode === "piano"
       ? pianoSVG(r, c.minor, chordNotes(r, c.minor).map((x) => noteName(x, flats)))
       : guitarSVG(r, c.minor);
-    $(cap).textContent = chordName(c, shift, flats);
+    $(cap).textContent = chordName(c, shift, flats, simpleChords);
   };
   one(now, "#shapeNow", "#shapeNowName");
   one(next, "#shapeNext", "#shapeNextName");
@@ -879,8 +887,8 @@ function updateChordNow(force = false) {
   while (n < ch.length && ch[n].root < 0) n++;
   if (i !== chordIdx || force) {
     chordIdx = i;
-    $("#chordNow").textContent = chordName(ch[i], shift, flats);
-    $("#chordNext").textContent = n < ch.length ? chordName(ch[n], shift, flats) : "–";
+    $("#chordNow").textContent = chordName(ch[i], shift, flats, simpleChords);
+    $("#chordNext").textContent = n < ch.length ? chordName(ch[n], shift, flats, simpleChords) : "–";
     drawShapes(ch[i], n < ch.length ? ch[n] : null, shift, flats);
     const strip = $("#chordStrip");
     strip.querySelector(".now")?.classList.remove("now");
@@ -1375,6 +1383,13 @@ $("#setB").onclick = () => setLoopPoint("b");
 $("#clearLoop").onclick = clearLoop;
 $("#rename").onclick = renameSong;
 $("#title").onclick = renameSong;
+document.querySelectorAll("[data-cstyle]").forEach((b) => b.onclick = () => {
+  simpleChords = b.dataset.cstyle === "simple";
+  try { localStorage.setItem("skl-simple-chords", simpleChords ? "1" : "0"); } catch {}
+  track("chord_style", { style: b.dataset.cstyle });
+  renderChords();
+  if (typeof sheet !== "undefined") sheet = null;
+});
 $("#chordsToggle").onchange = (e) => {
   showChords = e.target.checked;
   try { localStorage.setItem("skl-chords", showChords ? "1" : "0"); } catch {}
@@ -1852,7 +1867,8 @@ function pianoTick() {
   if (playC && current.analysis) splitAtBars(current.analysis.chords, current.melody.beat).forEach((c, i) => {
     if (c.root < 0) return;
     const r = chordRoot(c.root);
-    [r, r + (c.minor ? 3 : 4), r + 7].forEach((m, j) => sched(`c${i}_${j}`, m, c.start, c.end, 0.42));
+    chordIntervals(c, simpleChords).forEach((x, j) => sched(`c${i}_${j}`, r + x, c.start, c.end, 0.42));
+    if (c.bass && !simpleChords) sched(`c${i}_b`, chordRoot(c.root + c.bass) - 12, c.start, c.end, 0.42);
   });
 }
 
