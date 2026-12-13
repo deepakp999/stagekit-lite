@@ -136,3 +136,13 @@ export function snapToBeat(notes, beat) {
   for (let i = 0; i + 1 < out.length; i++) if (out[i].end > out[i + 1].start) out[i].end = out[i + 1].start;
   return out.map((n) => ({ start: +n.start.toFixed(3), end: +n.end.toFixed(3), midi: n.midi }));
 }
+
+// Drop stray notes that jump far away from the surrounding phrase (a shout, the crowd, a leftover instrument).
+export function dropOutliers(notes) {
+  return notes.filter((n, i) => {
+    const near = notes.slice(Math.max(0, i - 5), i + 6).filter((q) => q !== n).map((q) => q.midi).sort((a, b) => a - b);
+    if (near.length < 3) return true;
+    const med = near[near.length >> 1];
+    return !(Math.abs(n.midi - med) > 9 && n.end - n.start < 0.5);
+  });
+}

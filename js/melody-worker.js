@@ -4,7 +4,7 @@
 // Out: { status/progress }, then { notes, info }
 import { ORT_URL, ORT_WASM_BASE, MODEL_CACHE } from "./config.js";
 import { loadModelBytes } from "./model-cache.js";
-import { decodeSalience, votePitch, loudnessDb, trackNotes, segment, snapToBeat } from "./melody-fuse.js";
+import { decodeSalience, votePitch, loudnessDb, trackNotes, segment, snapToBeat, dropOutliers } from "./melody-fuse.js";
 
 const CHUNK = 16000 * 20, PAD = 16000; // 20 s pieces with 1 s of context each side
 
@@ -58,7 +58,7 @@ self.onmessage = async (e) => {
     if (!tracks.length) throw new Error("No pitch model could run on this device.");
     const p = votePitch(tracks, T);
     const db = loudnessDb(signal, T);
-    const notes = snapToBeat(segment(trackNotes(p, key || null), p, db), beat || null);
+    const notes = snapToBeat(dropOutliers(segment(trackNotes(p, key || null), p, db)), beat || null);
     self.postMessage({ notes, info: { models: used } });
   } catch (err) { self.postMessage({ error: String(err?.message || err) }); }
 };
