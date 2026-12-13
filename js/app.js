@@ -146,8 +146,20 @@ function updateSaveLabels() {
 }
 
 // Put a finished file in Drive (StageKit folder) or the Downloads folder, depending on the setting.
+// On phones, hand files to the system share sheet (Save to Files, the Google Drive app, WhatsApp…).
+async function shareOrDownload(blob, name, mime) {
+  if (IS_MOBILE && navigator.canShare) {
+    const file = new File([blob], name, { type: mime || blob.type || "application/octet-stream" });
+    if (navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); return "shared"; }
+      catch (e) { if (e.name === "AbortError") return "cancelled"; }
+    }
+  }
+  download(blob, name);
+  return "downloaded";
+}
 async function deliver(blob, name, mime) {
-  if (!savesToDrive()) return download(blob, name);
+  if (!savesToDrive()) return shareOrDownload(blob, name, mime);
   await drive.uploadFile(blob, name, mime, {}, (p) => setBusy(`Saving to Google Drive… ${Math.round(p * 100)}%`));
   toast(`Saved “${name}” to your Google Drive (StageKit folder).`);
 }
@@ -158,8 +170,10 @@ async function saveCurrentSong() {
   setBusy("Preparing your file…");
   try {
     const blob = await exportSong(current);
-    download(blob, `${safeName(current.title)}.stagekit.zip`);
-    current.unsaved = false; await saveSong(current); renderBackup();
+    if ((await shareOrDownload(blob, `${safeName(current.title)}.stagekit.zip`, "application/zip")) === "cancelled") return;
+    current.unsaved = false;
+    try { await saveSong(current); } catch {} // only a flag; a full browser must not undo the export
+    renderBackup();
     toast(`Saved “${current.title}”. Drop this file into StageKit any time to get the song, its parts and lyrics back.`);
   } catch (e) {
     console.error(e);
@@ -1483,6 +1497,30 @@ new ResizeObserver(syncDockHeight).observe($("#dock"));
 addEventListener("resize", syncDockHeight);
 engine.onEnded = updateLabels;
 
+$("#partsBtn").onclick = () => {
+  if (!current) return;
+  const list = $("#partsList"); list.innerHTML = "";
+  const base = safeName(current.title.replace(/^Demo:\s*/, ""));
+  const label = (n) => (/vocal|voice/i.test(n) ? "Voice only" : /^(music|instrumental|accompaniment)$/i.test(n) ? "Karaoke (no voice)" : n.charAt(0).toUpperCase() + n.slice(1));
+  const items = current.tracks.map((t) => ({ name: label(t.name), file: `${base} - ${label(t.name)}.${extOf(t)}`, blob: t.blob }));
+  if (current.original) items.push({ name: "Original song", file: `${base} - original.${extOf(current.original)}`, blob: current.original.blob });
+  for (const it of items) {
+    const b = document.createElement("button");
+    b.className = "opt";
+    b.innerHTML = `<span class="opt-top"><b></b><span class="tag"></span></span>`;
+    b.querySelector("b").textContent = it.name;
+    b.querySelector(".tag").textContent = `${(it.blob.size / 1048576).toFixed(1)} MB`;
+    b.onclick = async () => {
+      const how = await shareOrDownload(it.blob, it.file, it.blob.type);
+      track("part_export", { part: it.name, how });
+      if (how === "downloaded" && IS_MOBILE) toast("Saved to your Downloads.");
+    };
+    list.appendChild(b);
+  }
+  $("#partsHint").textContent = IS_MOBILE && navigator.canShare ? "Tap a part, then choose Save to Files, Google Drive or any app." : "Tap a part to download it.";
+  $("#moreMenu").hidden = true;
+  $("#partsDlg").showModal();
+};
 $("#export").onclick = async () => {
   track("export_mix", { to: savesToDrive() ? "drive" : "download" });
   try {

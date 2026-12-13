@@ -43,6 +43,7 @@
       <button id="moreBtn" class="menubtn" aria-label="Menu" aria-haspopup="menu" aria-expanded="false"><span data-i="menu" class="mi"></span><span class="mlabel">Menu</span></button>
       <div id="moreMenu" class="menu" role="menu" hidden>
         <button id="rename" class="needs-song" role="menuitem" data-i="pencil">Rename</button>
+        <button id="partsBtn" class="needs-song" role="menuitem" data-i="music">Save karaoke & parts</button>
         <button id="export" class="needs-song" role="menuitem">Download my mix</button>
         <button id="driveSave" class="needs-song" role="menuitem" hidden data-i="cloud">Save to Drive</button>
         <button id="saveSong" class="needs-song" role="menuitem">Save song file</button>
@@ -372,6 +373,13 @@
   <div id="busy" class="busy" hidden role="status"><span class="spin" aria-hidden="true"></span><span id="busyText"></span></div>
   <div id="toast" class="toast" hidden role="alert"></div>
   <div id="countIn" class="countin" hidden aria-live="assertive"></div>
+  <dialog id="partsDlg" class="demopick">
+    <h2>Save karaoke &amp; parts</h2>
+    <p id="partsHint" class="muted small"></p>
+    <div id="partsList" class="demo-list"></div>
+    <p class="muted small">These are the exact parts, at the original key and speed. To save your key or speed change, use <b>Download my mix</b>.</p>
+    <form method="dialog"><button class="btn">Close</button></form>
+  </dialog>
   <dialog id="demoPick" class="demopick">
     <h2>Try a demo song</h2>
     <p class="muted small">Already split, so you can play straight away. More languages coming soon.</p>
