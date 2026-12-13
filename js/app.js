@@ -6,7 +6,7 @@ import { initAds } from "./ads.js";
 import { initAnalytics, track } from "./analytics.js";
 import { ic, hydrateIcons, setIconLabel } from "./icons.js";
 import { guitarSVG, pianoSVG, chordNotes } from "./shapes.js";
-import { PianoView, PianoSynth, chordNotesForStaff, melodyLift, chordRoot } from "./pianoroll.js";
+import { PianoView, PianoSynth, chordNotesForStaff, melodyLift, chordRoot, splitAtBars } from "./pianoroll.js";
 import { loadVexFlow, estimateBeat, buildScore, renderScore, scoreToPdf } from "./notation.js";
 import { separate, isModelCached, isLiteModelCached, isCleanModelCached, hasWebGPU } from "./separate.js";
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER, MDX } from "./config.js";
@@ -1661,6 +1661,7 @@ function renderPiano() {
   pianoView ||= new PianoView($("#staffCanvas"), $("#rollCanvas"));
   pianoSynth ||= new PianoSynth(engine.ctx, engine.master);
   const vi = vocalIndex();
+  if (current.melody && (current.melody.version || 1) < 2) current.melody = null; // older, less accurate finder
   const mel = current.melody?.notes;
   const ready = !!mel?.length;
   $("#pianoView").hidden = !ready;
@@ -1683,11 +1684,16 @@ function renderPiano() {
   if (pianoOpts.view === "sheet") showSheet();
   $("#pSinger").setAttribute("aria-pressed", vi >= 0 && !engine.tracks[vi].mute);
   pianoDataFor();
+  // find the beat once, so the left hand can strike chords again at each bar
+  if (!current.melody.beat && current.analysis && !renderPiano.beatJob) {
+    const song = current; renderPiano.beatJob = true;
+    songBeat(song).then(() => { if (current?.id === song.id) pianoDataFor(); }).catch(() => {}).finally(() => (renderPiano.beatJob = false));
+  }
   pianoView.draw(engine.position * engine.tempo, engine.semitones);
 }
 function pianoDataFor() {
   const a = current?.analysis;
-  pianoView.setData(current?.melody?.notes || [], a ? chordNotesForStaff(a.chords) : [], a ? keyUsesFlats(a.key, engine.semitones) : false);
+  pianoView.setData(current?.melody?.notes || [], a ? chordNotesForStaff(a.chords, current?.melody?.beat) : [], a ? keyUsesFlats(a.key, engine.semitones) : false);
 }
 
 async function findMelody() {
@@ -1699,21 +1705,21 @@ async function findMelody() {
   const bar = $("#pianoProg > div");
   try {
     const t = engine.tracks[vi].original;
-    const off = new OfflineAudioContext(1, Math.ceil(t.duration * 8000), 8000);
+    const off = new OfflineAudioContext(1, Math.ceil(t.duration * 22050), 22050);
     const src = off.createBufferSource(); src.buffer = t; src.connect(off.destination); src.start(0);
     const signal = (await off.startRendering()).getChannelData(0).slice();
     const notes = await new Promise((resolve, reject) => {
-      const w = new Worker(new URL("./melody-worker.js", import.meta.url));
+      const w = new Worker(new URL("./melody-worker.js", import.meta.url), { type: "module" });
       w.onmessage = (e) => {
         if (e.data.progress != null) bar.style.width = `${Math.round(e.data.progress * 100)}%`;
         else if (e.data.error) { w.terminate(); reject(new Error(e.data.error)); }
         else { w.terminate(); resolve(e.data.notes); }
       };
       w.onerror = (e) => { w.terminate(); reject(new Error(e.message || "Melody finder failed")); };
-      w.postMessage({ signal }, [signal.buffer]);
+      w.postMessage({ signal, modelUrl: new URL("../models/basic-pitch.onnx", import.meta.url).href }, [signal.buffer]);
     });
     const fresh = (await getSong(song.id)) || song;
-    fresh.melody = { notes, version: 1, created: Date.now() };
+    fresh.melody = { notes, version: 2, created: Date.now() };
     fresh.unsaved = true;
     await saveSong(fresh);
     if (current?.id === song.id) { current.melody = fresh.melody; current.unsaved = true; renderBackup(); }
@@ -1743,7 +1749,7 @@ async function songBeat(song) {
 }
 function scoreFor(song, shift) {
   const a = song.analysis;
-  return buildScore(song.melody.notes, a ? chordNotesForStaff(a.chords) : [], song.melody.beat, shift, a?.key);
+  return buildScore(song.melody.notes, a ? chordNotesForStaff(a.chords, song.melody.beat) : [], song.melody.beat, shift, a?.key);
 }
 async function showSheet(force = false) {
   const song = current, box = $("#sheet");
@@ -1828,7 +1834,7 @@ function pianoTick() {
   pianoSynth.load(new URL("../piano/", import.meta.url).href);
   const up = melodyLift(current.melody.notes);
   if (playM) current.melody.notes.forEach((n, i) => sched(`m${i}`, n.midi + up, n.start, n.end, 0.9));
-  if (playC && current.analysis) current.analysis.chords.forEach((c, i) => {
+  if (playC && current.analysis) splitAtBars(current.analysis.chords, current.melody.beat).forEach((c, i) => {
     if (c.root < 0) return;
     const r = chordRoot(c.root);
     [r, r + (c.minor ? 3 : 4), r + 7].forEach((m, j) => sched(`c${i}_${j}`, m, c.start, c.end, 0.42));

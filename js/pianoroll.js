@@ -12,8 +12,26 @@ function staffStep(m, flats) {
 }
 
 // Chords become block triads in the bass clef (root between C3 and B3).
-export function chordNotesForStaff(chords) {
-  return chords.filter((c) => c.root >= 0).map((c) => {
+// Long chords are struck again at every bar line (when the beat is known), like a pianist would.
+export function splitAtBars(chords, beat) {
+  if (!beat) return chords;
+  const bar = beat.beat * 4, t0 = beat.firstDownbeat - Math.ceil(beat.firstDownbeat / bar) * bar, out = [];
+  for (const c of chords) {
+    let s = c.start;
+    while (s < c.end - 0.05) {
+      const next = t0 + (Math.floor((s - t0) / bar + 1e-6) + 1) * bar;
+      const e = Math.min(c.end, next);
+      const last = out[out.length - 1];
+      if (e - s < beat.beat * 0.6 && last && last.root === c.root && last.minor === c.minor && Math.abs(last.end - s) < 0.01) last.end = e; // no slivers
+      else if (e - s >= beat.beat * 0.6) out.push({ ...c, start: s, end: e });
+      else if (last && Math.abs(last.end - s) < 0.01) last.end = e;
+      s = e;
+    }
+  }
+  return out;
+}
+export function chordNotesForStaff(chords, beat) {
+  return splitAtBars(chords, beat).filter((c) => c.root >= 0).map((c) => {
     const r = chordRoot(c.root); // keeps the triad inside the bass staff, below the melody
     return { start: c.start, end: c.end, notes: [r, r + (c.minor ? 3 : 4), r + 7] };
   });
@@ -191,10 +209,11 @@ export class PianoSynth {
       src.buffer = this.buffers.get(near);
       src.playbackRate.value = Math.pow(2, (midi - near) / 12);
       src.connect(g);
+      // sustain: let the recorded note ring naturally until the note ends, then a soft release
       g.gain.setValueAtTime(vel, when);
-      g.gain.setValueAtTime(vel, Math.max(when + 0.05, end - 0.05));
-      g.gain.exponentialRampToValueAtTime(0.0001, end + 0.35);
-      src.start(when); src.stop(end + 0.4);
+      g.gain.setValueAtTime(vel, Math.max(when + 0.05, end));
+      g.gain.setTargetAtTime(0.0001, Math.max(when + 0.05, end), 0.18);
+      src.start(when); src.stop(end + 1.2);
       nodes = [src];
     } else {
       const f = 440 * Math.pow(2, (midi - 69) / 12);

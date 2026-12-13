@@ -40,3 +40,7 @@ their original publishers at run time:
   - UVR-MDX-NET-Inst_HQ_3 full precision (Ultimate Vocal Remover), MIT
   - Spleeter 2-stems (Deezer), MIT, ONNX export by k2-fsa/sherpa-onnx (Apache-2.0)
   - Whisper base/small (OpenAI), MIT, ONNX by onnx-community (Transformers.js)
+
+basic-pitch.onnx — Basic Pitch note-transcription model (ICASSP 2022) by Spotify,
+https://github.com/spotify/basic-pitch, licensed under the Apache License 2.0.
+Used unchanged to find the melody notes in the singer's voice.

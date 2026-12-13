@@ -144,7 +144,7 @@ export function buildScore(melody, chords, beat, shift, key) {
   const lastSlot = Math.max(mel.at(-1)?.e || 0, chd.at(-1)?.e || 0);
   const nBars = Math.max(1, Math.ceil(lastSlot / 16));
   const ki = keyInfo(key, shift);
-  const toBars = (ev, restKey) => {
+  const toBars = (ev, restKey, noTies = false) => {
     const bars = Array.from({ length: nBars }, () => []);
     let cur = 0;
     const push = (s, e, midis) => {
@@ -157,11 +157,11 @@ export function buildScore(melody, chords, beat, shift, key) {
     };
     for (const x of ev) { if (x.s > cur) push(cur, x.s, null); push(x.s, x.e, x.midis); cur = x.e; }
     if (cur < nBars * 16) push(cur, nBars * 16, null);
-    return bars.map((b) => b.map((x) => ({ ...x, rest: !x.midis, keys: x.midis ? x.midis.map((m) => spell(m, ki)) : [{ key: restKey }] })));
+    return bars.map((b) => b.map((x) => ({ ...x, tie: noTies ? false : x.tie, rest: !x.midis, keys: x.midis ? x.midis.map((m) => spell(m, ki)) : [{ key: restKey }] })));
   };
   return {
     bars: nBars, barSeconds: bar, t0, bpm: Math.round(beat.bpm), key: ki, octaveUp: !!up,
-    treble: toBars(mel, "b/4"), bass: toBars(chd, "d/3"),
+    treble: toBars(mel, "b/4"), bass: toBars(chd, "d/3", true), // left-hand chords are re-struck, not tied
   };
 }
 
