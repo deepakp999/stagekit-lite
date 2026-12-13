@@ -23,6 +23,8 @@
   <meta name="google-adsense-account" content="ca-pub-9139184252658211">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎚️</text></svg>">
   <script>try { const t = localStorage.getItem("skl-theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); document.documentElement.dataset.theme = t; } catch {}</script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="polish.css">
 </head>
@@ -96,6 +98,13 @@
       </div>
 
       <div id="player" hidden>
+        <div id="backupNote" class="backup" hidden role="status">
+          <span data-i="cloud" class="bk-i"></span>
+          <span class="bk-t"><b>Keep a copy.</b> <span id="backupText">This song's parts are only saved in this browser.</span></span>
+          <button id="backupSave" class="btn sm primary">Save copy</button>
+          <button id="backupLater" class="iconbtn" aria-label="Not now" title="Not now" data-i="x"></button>
+        </div>
+        <div class="tabrow">
         <nav class="tabs" role="tablist">
           <button class="tab on" data-tab="mix" role="tab" data-i="sliders">Mix</button>
           <button class="tab" data-tab="chords" role="tab" data-i="chords">Chords</button>
@@ -103,6 +112,8 @@
           <input id="chordsToggle" type="checkbox" hidden>
           <input id="lyricsToggle" type="checkbox" hidden>
         </nav>
+        <button id="practiceBtn" class="practice-toggle" aria-pressed="false" title="Practice tools: loop, 3-2-1 start, speed-up, guide voice"><span class="sw" aria-hidden="true"></span>Practice</button>
+        </div>
 
         <div class="pane" data-pane="mix">
           <div id="tracks"></div>
@@ -189,16 +200,19 @@
           <div id="lyricsView" hidden>
             <div class="lyr-head">
               <span class="muted small" id="lyrMeta"></span>
+              <span id="lyrNudge" class="nudge" hidden><span class="muted small">Words appear</span><button id="lyrEarlier" class="chip" title="Show every line a little earlier">Earlier</button><button id="lyrLater" class="chip" title="Show every line a little later">Later</button></span>
               <div class="chips">
                 <button id="lyrSync" class="chip" data-i="timer">Sync</button>
                 <button id="lyrEdit" class="chip" data-i="pencil">Edit</button>
                 <button id="lyrDownload" class="chip" data-i="download">Save</button>
                 <button id="lyrRedo" class="chip" data-i="replace">Replace</button>
+                <button id="lyrResetTimes" class="chip" data-i="back" hidden>Reset timing</button>
                 <a id="lyrFind2" class="chip" target="_blank" rel="noopener" hidden></a>
               </div>
             </div>
             <div id="lyrSyncBar" class="syncbar" hidden>
-              <span class="small">Play the song and tap <b>Next line</b> as each line starts.</span>
+              <span class="small">Tap <b>Next line</b> (or the Enter key) as each line starts. Missed one? Tap <b>Undo</b>.</span>
+              <button id="lyrSyncUndo" class="btn sm" data-i="undo">Undo</button>
               <button id="lyrSyncNext" class="btn primary" data-i="enter">Next line</button>
               <button id="lyrSyncDone" class="btn sm">Done</button>
             </div>
@@ -226,7 +240,7 @@
         </div>
         <div class="minis">
           <div class="mini">
-            <span class="mini-l">Key</span>
+            <span class="mini-l">Key <em id="keyName" class="keyname"></em></span>
             <div class="mini-c">
               <button id="keyDown" aria-label="Key down" title="Key down" data-i="minus"></button>
               <strong id="keyLabel">0</strong>
@@ -241,7 +255,7 @@
               <button id="speedUp" aria-label="Faster" title="Faster" data-i="plus"></button>
             </div>
           </div>
-          <div class="mini">
+          <div class="mini practice-only">
             <span class="mini-l">Loop <em id="loopLabel"></em></span>
             <div class="mini-c">
               <button id="setA" title="Loop start (A)">A</button>
@@ -249,6 +263,11 @@
               <button id="clearLoop" title="Clear loop" aria-label="Clear loop" data-i="x"></button>
             </div>
           </div>
+        </div>
+        <div id="practiceRow" class="practice-row practice-only">
+          <button id="countInBtn" class="chip" aria-pressed="false" title="Count 3-2-1 before playing" data-i="timer">3-2-1 start</button>
+          <button id="speedUpBtn" class="chip" aria-pressed="false" title="Each time the loop repeats twice, speed goes up 5% until 100%" data-i="gauge">Speed up each loop</button>
+          <label id="guideBox" class="guide" hidden><span data-i="mic" class="small">Guide voice</span><input id="guide" type="range" min="0" max="0.4" step="0.02" value="0" aria-label="Guide voice volume"><b id="guideVal" class="mono">0%</b></label>
         </div>
         <input id="key" type="range" min="-6" max="6" step="1" value="0" hidden>
         <input id="tempo" type="range" min="50" max="150" step="5" value="100" hidden>
@@ -260,6 +279,7 @@
   <dialog id="help">
     <h2>Help</h2>
     <ul>
+      <li><b>Practice</b> switch: turns on loop, 3-2-1 start, speed-up and guide voice. Leave it off for a clean player when performing.</li>
       <li><b>Key ±</b> changes pitch, <b>Speed ±</b> changes tempo. Each works without affecting the other.</li>
       <li><b>A</b> / <b>B</b> sets a loop, <b>✕</b> clears it.</li>
       <li><b>Split</b> separates the song into parts. <b>M</b> mutes a part, <b>S</b> plays only that part.</li>
@@ -303,6 +323,7 @@
 
   <div id="busy" class="busy" hidden role="status"><span class="spin" aria-hidden="true"></span><span id="busyText"></span></div>
   <div id="toast" class="toast" hidden role="alert"></div>
+  <div id="countIn" class="countin" hidden aria-live="assertive"></div>
 
   <script type="module" src="js/app.js"></script>
 </body>

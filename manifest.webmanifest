@@ -1,0 +1,13 @@
+{
+  "name": "StageKit Lite",
+  "short_name": "StageKit",
+  "description": "Take out the singer's voice, change the key, slow down, see chords and lyrics. Runs on your device.",
+  "start_url": "/?source=app",
+  "display": "standalone",
+  "background_color": "#0b0d12",
+  "theme_color": "#0b0d12",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

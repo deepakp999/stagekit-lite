@@ -154,6 +154,7 @@ async function saveCurrentSong() {
   try {
     const blob = await exportSong(current);
     download(blob, `${safeName(current.title)}.stagekit.zip`);
+    current.unsaved = false; await saveSong(current); renderBackup();
     toast(`Saved “${current.title}”. Drop this file into StageKit any time to get the song, its parts and lyrics back.`);
   } catch (e) {
     console.error(e);
@@ -289,7 +290,9 @@ async function saveToDrive() {
       id = await drive.uploadSong(blob, name, song.title, null, progress); // the old Drive copy was deleted: save a new one
     }
     song.driveId = id;
+    song.unsaved = false;
     await saveSong(song);
+    if (current?.id === song.id) renderBackup();
     await renderLibrary();
     await refreshDrive();
     toast(`Saved “${song.title}” to Google Drive (StageKit folder). Open it on any device from Google Drive. You can now remove it from this browser with the bin icon.`);
@@ -420,6 +423,8 @@ async function openSong(id) {
     renderChords();
     renderLyrics();
     renderLibrary();
+    renderPractice();
+    renderBackup();
     if (st.semitones || (st.tempo && st.tempo !== 1)) await applyKeyTempo();
   } catch (e) {
     console.error(e);
@@ -647,6 +652,7 @@ async function startSeparation(mode = "full") {
   sepJob = { songId: song.id, title: song.title, job };
   const t0 = Date.now(), dev = IS_MOBILE ? "phone" : "computer";
   track("split_start", { mode, device: dev });
+  askNotify();
   updateSepUI();
   try {
     const res = await job.promise;
@@ -659,8 +665,10 @@ async function startSeparation(mode = "full") {
     fresh.tracks = stems;
     delete fresh.analysis; // re-detect chords from the cleaner stems
     fresh.settings = { ...(fresh.settings || {}), mix: {} };
+    fresh.unsaved = true;
     await saveSong(fresh);
     sepJob = null;
+    notifyDone(`“${song.title}” is split and ready`, "Open StageKit to play it.");
     track("split_done", { mode, device: dev, backend: backend || "cpu", seconds: Math.round(seconds) });
     toast(`Done in ${Math.round(seconds)} s${backend === "webgpu" ? " (GPU)" : ""}. Mute or solo any part below.`);
     if (current?.id === song.id) await openSong(song.id); else renderLibrary();
@@ -710,7 +718,7 @@ async function restoreFullMix() {
   await openSong(current.id);
 }
 
-window.addEventListener("beforeunload", (e) => { if (sepJob) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", (e) => { if (sepJob || lyrJob || lyrSyncing) { e.preventDefault(); e.returnValue = ""; } });
 
 // ---------- chords ----------
 
@@ -899,6 +907,7 @@ async function startLyrics() {
   lyrModelReady = await whisperCached(model);
   lyrJob = { songId: song.id, title: song.title, worker: null };
   track("lyrics_ai_start", { model, language });
+  askNotify();
   renderLyrics();
   lyrStatus({ phase: "prepare" });
   let step = "prepare";
@@ -921,9 +930,11 @@ async function startLyrics() {
     const fresh = await getSong(song.id);
     if (!fresh) return;
     fresh.lyrics = { lines: result.lines, model, language, source, created: Date.now() };
+    fresh.unsaved = true;
     track("lyrics_ai_done", { model, language, lines: result.lines.length });
     await saveSong(fresh);
-    if (current?.id === song.id) current.lyrics = fresh.lyrics;
+    if (current?.id === song.id) { current.lyrics = fresh.lyrics; current.unsaved = true; renderBackup(); }
+    notifyDone(`Lyrics for “${song.title}” are ready`, "");
     const msg = result.lines.length ? `Lyrics ready: ${result.lines.length} lines. Tap a line to jump there.` : "No clear singing found. Try “Split into parts” first, and check the song language.";
     toast(result.cached === false ? `${msg} Note: your browser didn't keep the speech model (low disk space?), so it will download again next time.` : msg);
     refreshModelOptions();
@@ -1004,6 +1015,8 @@ function renderLyrics() {
     });
     const lang = $("#lyrLang").querySelector(`option[value="${L.language}"]`)?.textContent || L.language;
     const timedCount = L.lines.filter((x) => x.start != null).length;
+    $("#lyrResetTimes").hidden = !timedCount || !!lyrSyncing;
+    $("#lyrNudge").hidden = !timedCount || !!lyrSyncing;
     $("#lyrMeta").textContent = L.source === "pasted"
       ? (timedCount ? "Your lyrics" : "Not synced yet: tap Sync and play")
       : `AI · ${lang} · may have mistakes`;
@@ -1068,6 +1081,7 @@ async function savePastedLyrics() {
   const lines = parseLyrics($("#lyrText").value);
   if (!lines.length) return toast("Paste some lyrics first.");
   current.lyrics = { lines, source: "pasted", created: Date.now() };
+  current.unsaved = true;
   track("lyrics_pasted", { lines: lines.length, timed: lines.some((l) => l.start != null) });
   lyrPasting = false;
   await saveSong(current);
@@ -1109,9 +1123,11 @@ async function stopSync() {
   if (L) {
     // Keep lines in time order; lines never tapped stay untimed.
     if (L.source !== "pasted") L.source = L.source || "pasted";
+    current.unsaved = true;
     await saveSong(current);
   }
   renderLyrics();
+  renderBackup();
 }
 
 function downloadLyrics() {
@@ -1147,7 +1163,7 @@ function setLoopPoint(which) {
   updateLabels();
 }
 
-function clearLoop() { loop = { a: null, b: null }; updateLabels(); }
+function clearLoop() { loop = { a: null, b: null }; loopReps = 0; updateLabels(); }
 const loopActive = () => loop.a !== null && loop.b !== null;
 
 // ---------- transport ----------
@@ -1156,6 +1172,9 @@ function updateLabels() {
   const semis = +$("#key").value;
   $("#keyLabel").textContent = semis === 0 ? "0" : `${semis > 0 ? "+" : "−"}${Math.abs(semis)}`;
   $("#keyLabel").title = semis === 0 ? "Original key" : `${Math.abs(semis)} semitone${Math.abs(semis) > 1 ? "s" : ""} ${semis > 0 ? "up" : "down"}`;
+  const k = current?.analysis?.key;
+  $("#keyName").textContent = k ? keyName(k, semis).replace(" major", "").replace(" minor", "m") : "";
+  if (k) $("#keyLabel").title = `${semis ? `${keyName(k)} → ` : ""}${keyName(k, semis)}`;
   const tempo = +$("#tempo").value;
   $("#tempoLabel").textContent = `${tempo}%`;
   document.querySelectorAll("#speedChips .chip").forEach((c) => c.classList.toggle("on", +c.dataset.v === tempo));
@@ -1177,7 +1196,7 @@ function updateLabels() {
 function tick() {
   const d = engine.duration || 0;
   let p = engine.position;
-  if (engine.playing && loopActive() && p >= loop.b) { engine.seek(loop.a); p = loop.a; }
+  if (engine.playing && loopActive() && p >= loop.b) { engine.seek(loop.a); p = loop.a; onLoopWrap(); }
   $("#pos").textContent = fmt(p);
   $("#dur").textContent = fmt(d);
   const frac = d ? p / d : 0;
@@ -1254,7 +1273,7 @@ document.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth
 document.addEventListener("dragover", (e) => e.preventDefault());
 document.addEventListener("drop", (e) => { e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging"); addFiles(e.dataTransfer.files); });
 
-$("#play").onclick = () => { engine.playing ? engine.pause() : engine.play(); updateLabels(); syncWakeLock(); };
+$("#play").onclick = () => { if (engine.playing || counting) { stopCountIn(); engine.pause(); } else playWithCountIn(); updateLabels(); syncWakeLock(); };
 $("#back").onclick = () => engine.seek(engine.position - 5);
 $("#fwd").onclick = () => engine.seek(engine.position + 5);
 $("#seek").oninput = (e) => engine.seek((e.target.value / 1000) * engine.duration);
@@ -1448,6 +1467,132 @@ document.addEventListener("keydown", (e) => {
 renderLibrary();
 updateLabels();
 tick();
+// ---------- practice mode, backups, lyric timing ----------
+
+let practice = false, countIn = false, speedUp = false, counting = null, loopReps = 0;
+try { practice = localStorage.getItem("skl-practice") === "1"; countIn = localStorage.getItem("skl-countin") === "1"; speedUp = localStorage.getItem("skl-speedup") === "1"; } catch {}
+const vocalIndex = () => engine.tracks.findIndex((t) => /vocal|voice/i.test(t.name));
+
+function renderPractice() {
+  document.body.classList.toggle("practice", practice);
+  $("#practiceBtn").setAttribute("aria-pressed", practice);
+  $("#countInBtn").setAttribute("aria-pressed", countIn);
+  $("#speedUpBtn").setAttribute("aria-pressed", speedUp);
+  const vi = vocalIndex();
+  $("#guideBox").hidden = vi < 0 || engine.tracks.length < 2;
+  if (vi >= 0) {
+    const t = engine.tracks[vi];
+    const v = t.mute ? 0 : Math.min(0.4, t.vol);
+    $("#guide").value = v; $("#guideVal").textContent = `${Math.round(v * 100)}%`;
+  }
+  syncDockHeight();
+}
+function setPractice(on) {
+  practice = on;
+  try { localStorage.setItem("skl-practice", on ? "1" : "0"); } catch {}
+  if (!on) { clearLoop(); stopCountIn(); }
+  renderPractice();
+  track("practice_mode", { on });
+}
+$("#practiceBtn").onclick = () => setPractice(!practice);
+$("#countInBtn").onclick = () => { countIn = !countIn; try { localStorage.setItem("skl-countin", countIn ? "1" : "0"); } catch {} renderPractice(); };
+$("#speedUpBtn").onclick = () => {
+  speedUp = !speedUp; loopReps = 0;
+  try { localStorage.setItem("skl-speedup", speedUp ? "1" : "0"); } catch {}
+  renderPractice();
+  if (speedUp) toast(loopActive() ? "Speed goes up 5% every 2 times the loop plays, until 100%." : "Set a loop with A and B first. Speed then goes up 5% every 2 times it plays.");
+};
+$("#guide").oninput = () => {
+  const vi = vocalIndex(); if (vi < 0) return;
+  const v = +$("#guide").value, t = engine.tracks[vi];
+  if (v > 0 && t.mute) engine.toggleMute(vi);
+  if (v === 0 && !t.mute) engine.toggleMute(vi);
+  if (v > 0) engine.setVolume(vi, v);
+  $("#guideVal").textContent = `${Math.round(v * 100)}%`;
+  renderTracks(); persistSettings();
+};
+
+// 3-2-1 count-in with soft clicks (practice mode only); starts at the loop start when a loop is set.
+function click(hi) {
+  try {
+    const c = engine.ctx, o = c.createOscillator(), g = c.createGain();
+    o.frequency.value = hi ? 1320 : 880;
+    g.gain.setValueAtTime(0.25, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.12);
+    o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + 0.13);
+  } catch {}
+}
+function stopCountIn() { if (counting) { clearTimeout(counting); counting = null; } $("#countIn").hidden = true; }
+function playWithCountIn() {
+  if (practice && loopActive() && (engine.position < loop.a || engine.position >= loop.b)) engine.seek(loop.a);
+  if (!(practice && countIn)) return engine.play();
+  try { engine.ctx.resume(); } catch {}
+  let n = 3;
+  const step = () => {
+    if (n === 0) { $("#countIn").hidden = true; counting = null; engine.play(); updateLabels(); syncWakeLock(); return; }
+    $("#countIn").hidden = false; $("#countIn").textContent = n; click(n === 1); n--;
+    counting = setTimeout(step, 700);
+  };
+  step();
+}
+function onLoopWrap() {
+  if (!practice || !speedUp) return;
+  const v = +$("#tempo").value;
+  if (v >= 100) return;
+  if (++loopReps % 2) return;
+  $("#tempo").value = Math.min(100, v + 5);
+  scheduleKeyTempo();
+  toast(`Nice. Speed up to ${$("#tempo").value}%`);
+}
+
+// Gentle "keep a copy" reminder after work that took time (a split, lyrics, syncing).
+const backupHidden = new Set();
+function renderBackup() {
+  const show = !!current?.unsaved && !backupHidden.has(current.id) && !sepJob;
+  $("#backupNote").hidden = !show;
+  if (!show) return;
+  const parts = current.tracks.length > 1, lyr = !!current.lyrics?.lines?.length;
+  const what = parts && lyr ? "The separated parts and lyrics" : parts ? "The separated parts" : "The lyrics";
+  $("#backupText").textContent = `${what} are only saved in this browser. Clearing browser data loses them.`;
+  $("#backupSave").textContent = drive.driveAvailable() ? "Save to Drive" : "Download a copy";
+}
+$("#backupSave").onclick = () => (drive.driveAvailable() ? saveToDrive() : saveCurrentSong());
+$("#backupLater").onclick = () => { if (current) backupHidden.add(current.id); renderBackup(); };
+
+// Lyric timing helpers
+$("#lyrResetTimes").onclick = async () => {
+  const L = current?.lyrics; if (!L) return;
+  if (!confirm("Clear all the line timings? The words stay, and you can sync again.")) return;
+  L.lines.forEach((l) => (l.start = null));
+  await saveSong(current); renderLyrics();
+  toast("Timings cleared. Tap Sync to time the lines again.");
+};
+$("#lyrSyncUndo").onclick = () => {
+  const L = current?.lyrics; if (!lyrSyncing || !L || lyrSyncing.i === 0) return;
+  lyrSyncing.i--;
+  L.lines[lyrSyncing.i].start = null;
+  $("#lyricsLines").children[lyrSyncing.i]?.classList.add("untimed");
+  engine.seek(Math.max(0, engine.position - 3));
+  markSyncNext();
+};
+let nudgeTimer = null;
+function nudgeLyrics(d) {
+  const L = current?.lyrics; if (!L) return;
+  L.lines.forEach((l) => { if (l.start != null) l.start = Math.max(0, l.start + d); });
+  clearTimeout(nudgeTimer); nudgeTimer = setTimeout(() => saveSong(current), 500);
+  updateLyricNow(true);
+  toast(d < 0 ? "Lines now appear a little earlier." : "Lines now appear a little later.");
+}
+$("#lyrEarlier").onclick = () => nudgeLyrics(-0.25);
+$("#lyrLater").onclick = () => nudgeLyrics(0.25);
+
+// Tell the user when a long job finishes, even if they switched apps.
+function askNotify() { try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch {} }
+function notifyDone(title, body) {
+  click(true); setTimeout(() => click(true), 160);
+  try { if (document.hidden && "Notification" in window && Notification.permission === "granted") new Notification(title, { body, icon: "icon-192.png", tag: "stagekit" }); } catch {}
+}
+
+renderPractice();
 hydrateIcons();
 initAnalytics();
 initAds();
