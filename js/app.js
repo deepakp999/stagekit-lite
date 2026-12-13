@@ -39,7 +39,7 @@ async function renderLibrary() {
   for (const s of songs) {
     const li = document.createElement("li");
     li.className = current?.id === s.id ? "active" : "";
-    li.innerHTML = `<button class="song"><span></span><small>${s.trackCount > 1 ? s.trackCount + " stems" : "Full mix"}</small></button>
+    li.innerHTML = `<button class="song"><span></span><small>${s.trackCount > 1 ? s.trackCount + " parts" : "Full mix"}</small></button>
                     <button class="del" title="Delete from this browser" aria-label="Delete">${ic("trash")}</button>`;
     li.querySelector("span").textContent = s.title;
     if (s.driveId) li.querySelector("small").insertAdjacentHTML("beforeend", ` · <span class="cloud" title="Also saved in your Google Drive">${ic("cloud")} in Drive</span>`);
@@ -96,7 +96,7 @@ async function modelCacheBytes(names) {
 
 async function clearModels() {
   if (sepJob || lyrJob) return toast("Wait for the current job to finish first.");
-  if (!confirm("Remove the downloaded AI models (stems and lyrics)? Your songs, stems and lyrics stay. The models download again next time you use those features.")) return;
+  if (!confirm("Remove the downloaded AI models (stems and lyrics)? Your songs, their parts and lyrics stay. The models download again next time you use those features.")) return;
   for (const k of await modelCacheNames()) { try { await caches.delete(k); } catch {} }
   toast("AI models removed.");
   renderLibrary();
@@ -137,7 +137,7 @@ try { savesToDrive.pref = localStorage.getItem("skl-drive-default") === "1"; } c
 function updateSaveLabels() {
   const d = savesToDrive();
   setIconLabel($("#export"), d ? "cloud" : "download", d ? "Save my version to Drive" : "Download my version");
-  setIconLabel($("#saveSong"), d ? "cloud" : "save", d ? "Save song + stems to Drive" : "Save song + stems");
+  setIconLabel($("#saveSong"), d ? "cloud" : "save", d ? "Save song + parts to Drive" : "Save song + parts");
 }
 
 // Put a finished file in Drive (StageKit folder) or the Downloads folder, depending on the setting.
@@ -154,7 +154,7 @@ async function saveCurrentSong() {
   try {
     const blob = await exportSong(current);
     download(blob, `${safeName(current.title)}.stagekit.zip`);
-    toast(`Saved “${current.title}”. Drop this file into StageKit any time to get the song, stems and lyrics back.`);
+    toast(`Saved “${current.title}”. Drop this file into StageKit any time to get the song, its parts and lyrics back.`);
   } catch (e) {
     console.error(e);
     toast("Couldn't create the file. The song may be too large for this device's memory.");
@@ -342,7 +342,7 @@ function disconnectDrive() {
 async function clearAllSongs() {
   const songs = await listSongs();
   if (!songs.length) return;
-  if (!confirm(`Delete all ${songs.length} song${songs.length > 1 ? "s" : ""} from this browser, including their stems, chords and lyrics?\n\nThis can't be undone. To keep a song, open it and tap “Save song + stems” first. You can drop that file back in later.`)) return;
+  if (!confirm(`Delete all ${songs.length} song${songs.length > 1 ? "s" : ""} from this browser, including their parts, chords and lyrics?\n\nThis can't be undone. To keep a song, open it and tap “Save song + parts” first. You can drop that file back in later.`)) return;
   engine.stop();
   await clearSongs();
   closeSong();
@@ -366,7 +366,7 @@ async function addFiles(files) {
     if (last) {
       await renderLibrary();
       await openSong(last.id);
-      toast(packages.length > 1 ? `Restored ${packages.length} songs.` : `Restored “${last.title}” with its stems.`);
+      toast(packages.length > 1 ? `Restored ${packages.length} songs.` : `Restored “${last.title}” with its parts.`);
     }
     files = files.filter((f) => !isPackage(f));
     if (!files.length) return;
@@ -374,7 +374,7 @@ async function addFiles(files) {
   files = files.filter((f) => f.type.startsWith("audio/") || AUDIO_RE.test(f.name));
   if (!files.length) return toast("That doesn't look like an audio file. Try MP3, WAV, FLAC, M4A or OGG, or a saved .stagekit.zip.");
   let title = cleanName(files[0].name);
-  if (files.length > 1) title = prompt(`Adding ${files.length} stems as one song. What's it called?`, title) || "Untitled";
+  if (files.length > 1) title = prompt(`Adding ${files.length} files as parts of one song. What's it called?`, title) || "Untitled";
   const song = {
     id: uid(), title, created: Date.now(),
     tracks: files.map((f) => ({ name: files.length === 1 ? "Full mix" : cleanName(f.name), blob: f })),
@@ -506,7 +506,7 @@ let sepPhoneOverride = false;
 const LOW_MEMORY = IS_MOBILE || (navigator.deviceMemory && navigator.deviceMemory <= 4);
 
 function busyWithOtherJob(kind) {
-  if (kind !== "stems" && sepJob) return `Splitting stems for “${sepJob.title}” is still running. Start this when it finishes, to avoid running out of memory.`;
+  if (kind !== "stems" && sepJob) return `Splitting “${sepJob.title}” is still running. Start this when it finishes, to avoid running out of memory.`;
   if (kind !== "lyrics" && lyrJob) return `Writing lyrics for “${lyrJob.title}” is still running. Start this when it finishes, to avoid running out of memory.`;
   return null;
 }
@@ -557,20 +557,21 @@ async function updateSepUI() {
     const cached = await isModelCached();
     const gpu = await hasWebGPU();
     const size = (ready, mb) => (ready ? "ready" : `${mb} MB`);
-    const opt = (el, name, what, stars, time, sz, best) => {
+    const opt = (el, name, tag, what, time, sz, best) => {
       el.className = best ? "opt best" : "opt";
-      el.innerHTML = `<b></b><span class="stars"></span><small></small>`;
+      el.innerHTML = `<span class="opt-top"><b></b><span class="tag"></span></span><span class="what"></span><small></small>`;
       el.querySelector("b").textContent = name;
-      el.querySelector(".stars").textContent = "★★★".slice(0, stars) + "☆☆☆".slice(stars);
-      el.querySelector("small").textContent = `${what} · ${time} · ${sz}`;
+      el.querySelector(".tag").textContent = tag;
+      el.querySelector(".what").textContent = what;
+      el.querySelector("small").textContent = `${time} · ${sz}`;
       el.title = `${name}: ${what}`;
     };
     const slow = !gpu;
-    opt($("#sepCleanBtn"), "Clean", "Vocals + music", 3,
+    opt($("#sepCleanBtn"), "Karaoke", "Best sound", "Takes out the singer's voice, very cleanly. Sing along to the music.",
       IS_MOBILE ? "~5–15 min" : slow ? "20+ min" : "few min", size(cleanCached, IS_MOBILE ? MDX.smallMb : MDX.mb), true);
-    opt($("#sepBtn"), "4 stems", "Vocals, drums, bass, other", 2,
+    opt($("#sepBtn"), "Instruments", "For musicians", "Splits into voice, drums, bass and the rest. Mute your part and play along.",
       slow ? "20+ min" : "5–20 min", size(cached, MODEL_SIZE_MB), false);
-    opt($("#sepLiteBtn"), "Quick", "Vocals + music", 1, "~1 min", size(liteCached, SPLEETER.mb), false);
+    opt($("#sepLiteBtn"), "Quick try", "Fastest", "Takes out the voice in about a minute. Sound is rougher.", "~1 min", size(liteCached, SPLEETER.mb), false);
     $("#sepNote").textContent = slow && !IS_MOBILE ? "No GPU in this browser: Chrome or Edge is much faster." : "";
   }
 }
@@ -612,7 +613,7 @@ function sepStatus(m) {
     detail.textContent = `Part ${m.currentSegment} of ${m.totalSegments} · ${m.backend === "webgpu" ? `using your GPU${m.gpuName ? ` (${m.gpuName})` : ""}` : `using your CPU${m.gpuWhy ? ` (${m.gpuWhy})` : ""}`}${eta}`;
     bar.style.width = `${32 + Math.round(m.progress * 66)}%`;
   }
-  else if (m.phase === "saving") { title.textContent = "Saving stems…"; detail.textContent = "Writing the stems to this browser — usually a few seconds"; bar.style.width = "99%"; }
+  else if (m.phase === "saving") { title.textContent = "Saving the parts…"; detail.textContent = "Saving to this browser — usually a few seconds"; bar.style.width = "99%"; }
 }
 
 async function startSeparation(mode = "full") {
@@ -620,7 +621,7 @@ async function startSeparation(mode = "full") {
   const busy = busyWithOtherJob("stems");
   if (busy) return toast(busy);
   if (mode === "clean" && !okOnThisDevice("Clean vocals + music", (await isCleanModelCached(IS_MOBILE)) ? 0 : (IS_MOBILE ? MDX.smallMb : MDX.mb))) return;
-  if (mode === "full" && !okOnThisDevice("Splitting into 4 stems", (await isModelCached()) ? 0 : MODEL_SIZE_MB)) return;
+  if (mode === "full" && !okOnThisDevice("Splitting into instruments", (await isModelCached()) ? 0 : MODEL_SIZE_MB)) return;
   const song = current;
   // Phones step down if a Clean run gets killed (page reloaded mid-run = out of GPU memory), and remember it:
   // level 0 = GPU, 64-frame pieces (fastest) -> 1 = GPU, 32-frame pieces (1/8 memory) -> 2 = CPU.
@@ -661,7 +662,7 @@ async function startSeparation(mode = "full") {
     await saveSong(fresh);
     sepJob = null;
     track("split_done", { mode, device: dev, backend: backend || "cpu", seconds: Math.round(seconds) });
-    toast(`Done in ${Math.round(seconds)} s${backend === "webgpu" ? " (GPU)" : ""}. Mute or solo any stem below.`);
+    toast(`Done in ${Math.round(seconds)} s${backend === "webgpu" ? " (GPU)" : ""}. Mute or solo any part below.`);
     if (current?.id === song.id) await openSong(song.id); else renderLibrary();
   } catch (e) {
     const wasCancelled = e.message === "cancelled" || !sepJob;
@@ -676,7 +677,7 @@ async function startSeparation(mode = "full") {
         separate: "Separation stopped partway. This device may not have enough memory; try a shorter song.",
       }[e.step];
       const msg = /quota|abort|storage/i.test(`${e.name} ${e.message}`)
-        ? "The stems were made but your browser has no room to save them. Delete a song or two (or free up disk space) and try again."
+        ? "The parts were made but your browser has no room to save them. Delete a song or two (or free up disk space) and try again."
         : e.step === "timeout"
         ? "The separation stopped responding. Try again (the second run starts faster), close other heavy tabs, or use “Vocals + music only”."
         : /memory|allocat|OOM/i.test(e.message)
@@ -700,7 +701,7 @@ function cancelSeparation() {
 }
 
 async function restoreFullMix() {
-  if (!current?.original || !confirm("Go back to the full mix? The separated stems will be removed.")) return;
+  if (!current?.original || !confirm("Go back to the full mix? The separated parts will be removed.")) return;
   current.tracks = [current.original];
   delete current.analysis;
   delete current.original;
@@ -923,7 +924,7 @@ async function startLyrics() {
     track("lyrics_ai_done", { model, language, lines: result.lines.length });
     await saveSong(fresh);
     if (current?.id === song.id) current.lyrics = fresh.lyrics;
-    const msg = result.lines.length ? `Lyrics ready: ${result.lines.length} lines. Tap a line to jump there.` : "No clear singing found. Try “Split into stems” first, and check the song language.";
+    const msg = result.lines.length ? `Lyrics ready: ${result.lines.length} lines. Tap a line to jump there.` : "No clear singing found. Try “Split into parts” first, and check the song language.";
     toast(result.cached === false ? `${msg} Note: your browser didn't keep the speech model (low disk space?), so it will download again next time.` : msg);
     refreshModelOptions();
   } catch (e) {
@@ -974,7 +975,7 @@ function renderLyrics() {
     const hasVocals = engine.tracks.some((t) => /vocal|voice/i.test(t.name));
     refreshModelOptions();
     $("#lyrNote").textContent = busyElsewhere ? `Busy with “${lyrJob.title}”. Try again when it finishes.`
-      : hasVocals ? "Uses the vocals stem." : "Better after a split.";
+      : hasVocals ? "Uses the separated voice." : "Better after a split.";
   }
   if (L) {
     const box = $("#lyricsLines");
@@ -983,7 +984,7 @@ function renderLyrics() {
     box.classList.toggle("syncing", !!lyrSyncing);
     $("#lyrSyncBar").hidden = !lyrSyncing;
     setIconLabel($("#lyrEdit"), "pencil", "Edit");
-    if (!L.lines.length) box.innerHTML = `<p class="empty">No clear singing was found. Try Redo with a specific language, or split into stems first.</p>`;
+    if (!L.lines.length) box.innerHTML = `<p class="empty">No clear singing was found. Try Redo with a specific language, or split the song first.</p>`;
     L.lines.forEach((ln, i) => {
       const d = document.createElement("div");
       const timed = ln.start != null;
