@@ -1,6 +1,6 @@
 // Google Analytics 4 — usage counts only. Never sends song names, file names, lyrics or audio.
 // Set GA_ID to your measurement ID (G-XXXXXXXXXX). Empty = analytics off.
-export const GA_ID = "";
+export const GA_ID = "G-MDGDZ49MWV";
 
 const isLocal = /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname);
 let ready = false;
