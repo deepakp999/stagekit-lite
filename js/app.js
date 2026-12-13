@@ -1493,14 +1493,14 @@ function setupEq() {
 }
 function drawEq() {
   if (!eqAn || $("#dock").hidden) return;
-  const live = engine.playing && !eqCalm.matches;
+  const live = engine.playing;
   if (live) eqAn.getByteFrequencyData(eqData);
   for (let i = 0; i < eqBars.length; i++) {
     let v = 0;
     if (live) {
       const [a, b] = eqBands[i];
       for (let k = a; k < b; k++) v = Math.max(v, eqData[k]);
-      v = Math.pow(v / 255, 1.6) * (1 + i % 3 * 0.04);
+      v = Math.min(1, Math.pow(v / 255, 1.25) * 1.1);
     }
     const prev = eqLevels[i];
     const next = v > prev ? prev + (v - prev) * 0.6 : prev + (v - prev) * 0.12; // fast rise, slow fall
@@ -1549,7 +1549,7 @@ async function loadDemo() {
     await openSong(song.id);
     track("demo_open");
     toast("Demo loaded with the voice turned off. Press play and sing along, or tap M on Vocals to hear the singer. Open the Lyrics tab to see the words light up as you sing.");
-  } catch (e) { toast(e.message); } finally { setBusy(null); }
+  } catch (e) { toast(e?.message || "Couldn't open the demo song in this browser."); } finally { setBusy(null); }
 }
 $("#demoBtn").onclick = loadDemo;
 $("#countInBtn").onclick = () => { countIn = !countIn; try { localStorage.setItem("skl-countin", countIn ? "1" : "0"); } catch {} renderPractice(); };

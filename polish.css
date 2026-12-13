@@ -279,3 +279,7 @@ body:not(.practice) .practice-only { display: none !important; }
 .dock .eq i, .dock.is-playing .eq i { animation: none !important; height: 70%; transform: scaleY(.22); will-change: transform; }
 .dock.is-playing .eq i { opacity: .42; }
 :root[data-theme="light"] .dock.is-playing .eq i { opacity: .34; }
+/* equalizer: hidden until a song is playing, then follows the music */
+.dock .eq i { opacity: 0 !important; transition: opacity 300ms var(--ease); }
+.dock.is-playing .eq i { opacity: .45 !important; }
+:root[data-theme="light"] .dock.is-playing .eq i { opacity: .38 !important; }
