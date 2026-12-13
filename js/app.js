@@ -1564,16 +1564,17 @@ tick();
 var eqBars = [...document.querySelectorAll(".eq i")];
 var eqLevels = new Float32Array(eqBars.length);
 var eqCalm = matchMedia("(prefers-reduced-motion: reduce)");
-var eqAn = null, eqData = null, eqBands = null;
+var eqAn = null, eqData = null, eqBands = null, eqRange = [];
 function setupEq() {
   try {
     eqAn = engine.ctx.createAnalyser();
-    eqAn.fftSize = 1024; eqAn.smoothingTimeConstant = 0.6;
+    eqAn.fftSize = 1024; eqAn.smoothingTimeConstant = 0.25;
     engine.master.connect(eqAn);
-    eqData = new Uint8Array(eqAn.frequencyBinCount);
+    eqData = new Float32Array(eqAn.frequencyBinCount);
     // Bars mirror around the play button: bass in the middle, treble at the edges (log-spaced bands).
     const half = Math.ceil(eqBars.length / 2), lo = 2, hi = 300;
     const edges = Array.from({ length: half + 1 }, (_, k) => Math.round(lo * Math.pow(hi / lo, k / half)));
+    eqRange = eqBars.map(() => ({ lo: -90, hi: -30 }));
     eqBands = eqBars.map((_, i) => {
       const d = Math.min(half - 1, Math.floor(Math.abs(i - (eqBars.length - 1) / 2)));
       return [edges[d], Math.max(edges[d] + 1, edges[d + 1])];
@@ -1583,19 +1584,26 @@ function setupEq() {
 function drawEq() {
   if (!eqAn || $("#dock").hidden) return;
   const live = engine.playing;
-  if (live) eqAn.getByteFrequencyData(eqData);
+  if (live) eqAn.getFloatFrequencyData(eqData);
   for (let i = 0; i < eqBars.length; i++) {
     let v = 0;
     if (live) {
       const [a, b] = eqBands[i];
-      for (let k = a; k < b; k++) v = Math.max(v, eqData[k]);
-      v = Math.min(1, Math.pow(v / 255, 1.25) * 1.1);
+      let db = -140;
+      for (let k = a; k < b; k++) db = Math.max(db, eqData[k]);
+      // Each bar keeps its own moving range (auto-gain), so it swings with the music instead of sitting high.
+      const st = eqRange[i];
+      st.lo = db < st.lo ? db : st.lo + (db - st.lo) * 0.02;
+      st.hi = db > st.hi ? db : st.hi - (st.hi - db) * 0.015;
+      const span = Math.max(12, st.hi - st.lo);
+      v = Math.min(1, Math.max(0, (db - st.lo) / span));
+      v = v * v; // more contrast between quiet and loud moments
     }
     const prev = eqLevels[i];
-    const next = v > prev ? prev + (v - prev) * 0.6 : prev + (v - prev) * 0.12; // fast rise, slow fall
+    const next = v > prev ? prev + (v - prev) * 0.8 : prev + (v - prev) * 0.3; // snappy attack, quick release
     if (Math.abs(next - prev) < 0.002 && !live) continue;
     eqLevels[i] = next;
-    eqBars[i].style.transform = `scaleY(${(0.22 + next * 1.25).toFixed(3)})`;
+    eqBars[i].style.transform = `scaleY(${(0.12 + next * 1.35).toFixed(3)})`;
   }
 }
 setupEq();
