@@ -4,6 +4,7 @@ import { makeZip, readZip } from "./zip.js";
 import * as drive from "./drive.js";
 import { initAds } from "./ads.js";
 import { initAnalytics, track } from "./analytics.js";
+import { ic, hydrateIcons, setIconLabel } from "./icons.js";
 import { separate, isModelCached, isLiteModelCached, isCleanModelCached, hasWebGPU } from "./separate.js";
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER, MDX } from "./config.js";
 import { SR as CHORD_SR, chordName, keyName, keyUsesFlats } from "./chords.js";
@@ -39,9 +40,9 @@ async function renderLibrary() {
     const li = document.createElement("li");
     li.className = current?.id === s.id ? "active" : "";
     li.innerHTML = `<button class="song"><span></span><small>${s.trackCount > 1 ? s.trackCount + " stems" : "Full mix"}</small></button>
-                    <button class="del" title="Delete from this browser" aria-label="Delete">✕</button>`;
+                    <button class="del" title="Delete from this browser" aria-label="Delete">${ic("trash")}</button>`;
     li.querySelector("span").textContent = s.title;
-    if (s.driveId) li.querySelector("small").insertAdjacentHTML("beforeend", ` · <span class="cloud" title="Also saved in your Google Drive">☁️ in Drive</span>`);
+    if (s.driveId) li.querySelector("small").insertAdjacentHTML("beforeend", ` · <span class="cloud" title="Also saved in your Google Drive">${ic("cloud")} in Drive</span>`);
     li.querySelector(".song").onclick = () => openSong(s.id);
     li.querySelector(".del").onclick = async () => {
       if (!confirm(s.driveId
@@ -135,8 +136,8 @@ try { savesToDrive.pref = localStorage.getItem("skl-drive-default") === "1"; } c
 
 function updateSaveLabels() {
   const d = savesToDrive();
-  $("#export").textContent = d ? "☁️ Save my version to Drive" : "⬇ Download my version";
-  $("#saveSong").textContent = d ? "☁️ Save song + stems to Drive" : "💾 Save song + stems";
+  setIconLabel($("#export"), d ? "cloud" : "download", d ? "Save my version to Drive" : "Download my version");
+  setIconLabel($("#saveSong"), d ? "cloud" : "save", d ? "Save song + stems to Drive" : "Save song + stems");
 }
 
 // Put a finished file in Drive (StageKit folder) or the Downloads folder, depending on the setting.
@@ -207,7 +208,7 @@ async function renderDrive() {
   if (!connected || !driveFiles) { ul.innerHTML = ""; return; }
   if (!driveFiles.length) {
     ul.innerHTML = "";
-    $("#driveStatus").textContent = "No songs in your Drive yet. Open a song and tap ☁️ Save to Drive.";
+    $("#driveStatus").textContent = "No songs in your Drive yet. Open a song and tap Save to Drive.";
     return;
   }
   $("#driveStatus").textContent = "";
@@ -261,10 +262,10 @@ async function openFromDrive(file, here) {
     await saveSong(song);
     await renderLibrary();
     await openSong(song.id);
-    toast(`Opened “${song.title}” from Drive. When you're done, tap ✕ in Your songs to free space. It stays in Drive.`);
+    toast(`Opened “${song.title}” from Drive. When you're done, tap the bin icon in Your songs to free space. It stays in Drive.`);
   } catch (e) {
     console.error(e);
-    toast(/storage|quota/i.test(`${e.name} ${e.message}`) ? "Your browser's storage is full. Remove a song (✕) and try again." : e.message);
+    toast(/storage|quota/i.test(`${e.name} ${e.message}`) ? "Your browser's storage is full. Remove a song and try again." : e.message);
   } finally {
     setBusy(null);
     renderDrive();
@@ -291,7 +292,7 @@ async function saveToDrive() {
     await saveSong(song);
     await renderLibrary();
     await refreshDrive();
-    toast(`Saved “${song.title}” to Google Drive (StageKit folder). Open it on any device from ☁️ Google Drive. You can now remove it from this browser with ✕.`);
+    toast(`Saved “${song.title}” to Google Drive (StageKit folder). Open it on any device from Google Drive. You can now remove it from this browser with the bin icon.`);
   } catch (e) {
     console.error(e);
     toast(e.message);
@@ -341,7 +342,7 @@ function disconnectDrive() {
 async function clearAllSongs() {
   const songs = await listSongs();
   if (!songs.length) return;
-  if (!confirm(`Delete all ${songs.length} song${songs.length > 1 ? "s" : ""} from this browser, including their stems, chords and lyrics?\n\nThis can't be undone. To keep a song, open it and tap “💾 Save song + stems” first. You can drop that file back in later.`)) return;
+  if (!confirm(`Delete all ${songs.length} song${songs.length > 1 ? "s" : ""} from this browser, including their stems, chords and lyrics?\n\nThis can't be undone. To keep a song, open it and tap “Save song + stems” first. You can drop that file back in later.`)) return;
   engine.stop();
   await clearSongs();
   closeSong();
@@ -461,8 +462,8 @@ function persistSettings() {
 
 // ---------- mixer ----------
 
-const ICONS = { vocals: "🎤", vocal: "🎤", voice: "🎤", drums: "🥁", drum: "🥁", bass: "🎸", guitar: "🎸", piano: "🎹", keys: "🎹", other: "🎼", instrumental: "🎼", "full mix": "🎧" };
-const iconFor = (name) => ICONS[Object.keys(ICONS).find((k) => name.toLowerCase().includes(k))] || "🎼";
+const ICONS = { vocals: "mic", vocal: "mic", voice: "mic", drums: "drum", drum: "drum", bass: "guitar", guitar: "guitar", piano: "keys", keys: "keys", other: "wave", instrumental: "wave", music: "wave", "full mix": "headphones" };
+const iconFor = (name) => ICONS[Object.keys(ICONS).find((k) => name.toLowerCase().includes(k))] || "wave";
 
 function renderTracks() {
   const box = $("#tracks");
@@ -475,7 +476,7 @@ function renderTracks() {
       <input type="range" min="0" max="1.5" step="0.01" aria-label="Volume">
       <button class="m" title="Mute this track" aria-pressed="false">M</button>
       <button class="s" title="Play only soloed tracks" aria-pressed="false">S</button>`;
-    row.querySelector(".ticon").textContent = iconFor(t.name);
+    row.querySelector(".ticon").innerHTML = ic(iconFor(t.name));
     row.querySelector(".tlabel").textContent = t.name;
     const vol = row.querySelector("input");
     vol.value = t.vol;
@@ -981,7 +982,7 @@ function renderLyrics() {
     box.classList.remove("editing");
     box.classList.toggle("syncing", !!lyrSyncing);
     $("#lyrSyncBar").hidden = !lyrSyncing;
-    $("#lyrEdit").textContent = "✎ Edit";
+    setIconLabel($("#lyrEdit"), "pencil", "Edit");
     if (!L.lines.length) box.innerHTML = `<p class="empty">No clear singing was found. Try Redo with a specific language, or split into stems first.</p>`;
     L.lines.forEach((ln, i) => {
       const d = document.createElement("div");
@@ -1003,7 +1004,7 @@ function renderLyrics() {
     const lang = $("#lyrLang").querySelector(`option[value="${L.language}"]`)?.textContent || L.language;
     const timedCount = L.lines.filter((x) => x.start != null).length;
     $("#lyrMeta").textContent = L.source === "pasted"
-      ? (timedCount ? "Your lyrics" : "Not synced yet: tap ⏱ Sync and play")
+      ? (timedCount ? "Your lyrics" : "Not synced yet: tap Sync and play")
       : `AI · ${lang} · may have mistakes`;
     if (lyrSyncing) markSyncNext();
   }
@@ -1038,7 +1039,7 @@ function toggleEditLyrics() {
   const editing = !box.classList.contains("editing");
   box.classList.toggle("editing", editing);
   box.querySelectorAll(".line").forEach((d) => (d.contentEditable = editing ? "plaintext-only" : "false"));
-  $("#lyrEdit").textContent = editing ? "✓ Done" : "✎ Edit";
+  setIconLabel($("#lyrEdit"), editing ? "check" : "pencil", editing ? "Done" : "Edit");
   if (!editing) { saveSong(current); updateLyricNow(true); }
 }
 
@@ -1070,7 +1071,7 @@ async function savePastedLyrics() {
   lyrPasting = false;
   await saveSong(current);
   renderLyrics();
-  if (!lines.some((l) => l.start != null)) toast("Tap ⏱ Sync, play the song, and tap Next line as each line starts.");
+  if (!lines.some((l) => l.start != null)) toast("Tap Sync, play the song, and tap Next line as each line starts.");
 }
 
 function startSync() {
@@ -1157,7 +1158,7 @@ function updateLabels() {
   const tempo = +$("#tempo").value;
   $("#tempoLabel").textContent = `${tempo}%`;
   document.querySelectorAll("#speedChips .chip").forEach((c) => c.classList.toggle("on", +c.dataset.v === tempo));
-  $("#play").textContent = engine.playing ? "❚❚" : "▶";
+  $("#play").innerHTML = ic(engine.playing ? "pause" : "play"); $("#play").classList.toggle("playing", engine.playing); $("#play").setAttribute("aria-label", engine.playing ? "Pause" : "Play");
   $("#play").setAttribute("aria-label", engine.playing ? "Pause" : "Play");
 
   const d = engine.duration || 1;
@@ -1183,7 +1184,7 @@ function tick() {
   $("#fill").style.width = `${frac * 100}%`;
   updateChordNow();
   updateLyricNow();
-  if (!engine.playing && $("#play").textContent !== "▶") updateLabels();
+  if (!engine.playing && $("#play").classList.contains("playing")) updateLabels();
   requestAnimationFrame(tick);
 }
 
@@ -1361,7 +1362,7 @@ $("#toSongs").onclick = () => showView("songs");
 
 function applyTheme(t) {
   document.documentElement.dataset.theme = t;
-  $("#themeBtn").textContent = t === "light" ? "🌙" : "☀️";
+  $("#themeBtn").innerHTML = ic(t === "light" ? "moon" : "sun");
   $("#themeBtn").setAttribute("aria-label", t === "light" ? "Switch to dark mode" : "Switch to light mode");
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t === "light" ? "#f5f6f8" : "#0f1115");
 }
@@ -1446,5 +1447,6 @@ document.addEventListener("keydown", (e) => {
 renderLibrary();
 updateLabels();
 tick();
+hydrateIcons();
 initAnalytics();
 initAds();
