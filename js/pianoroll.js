@@ -214,7 +214,7 @@ export class PianoSynth {
       g.gain.setValueAtTime(vel, when);
       g.gain.setValueAtTime(vel, Math.max(when + 0.05, end));
       g.gain.setTargetAtTime(0.0001, Math.max(when + 0.05, end), 0.18);
-      src.start(when); src.stop(end + 1.2);
+      src.start(when, 0.012); src.stop(end + 1.2); // skip the sample's ~13 ms of silence
       nodes = [src];
     } else {
       const f = 440 * Math.pow(2, (midi - 69) / 12);

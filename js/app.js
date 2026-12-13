@@ -12,7 +12,11 @@ import { separate, isModelCached, isLiteModelCached, isCleanModelCached, hasWebG
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER, MDX } from "./config.js";
 import { chordName, chordIntervals, keyName, keyUsesFlats, noteName } from "./chords.js";
 const CHORD_SR = 22050; // Basic Pitch rate
-const CHORDS_VERSION = 3;
+const CHORDS_VERSION = 4;
+// Older chord results are found again (and the piano's bar lines follow the new beat).
+function dropStaleChords(song) {
+  if (song?.analysis && (song.analysis.version || 1) < CHORDS_VERSION && song.tracks?.length) { delete song.analysis; if (song.melody) delete song.melody.beat; }
+}
 let simpleChords = false;
 try { simpleChords = localStorage.getItem("skl-simple-chords") === "1"; } catch {}
 
@@ -820,7 +824,7 @@ function renderChords() {
   panel.hidden = !showChords || !current;
   chordIdx = -1;
   if (panel.hidden) return;
-  if (current.analysis && (current.analysis.version || 1) < CHORDS_VERSION && current.tracks.length) { delete current.analysis; delete current.melody?.beat; }
+  dropStaleChords(current);
   const a = current.analysis;
   document.querySelectorAll("[data-cstyle]").forEach((b) => b.setAttribute("aria-pressed", (b.dataset.cstyle === "simple") === simpleChords));
   const strip = $("#chordStrip");
@@ -1691,6 +1695,7 @@ function renderPiano() {
       : busy ? "Listening to the singer and writing down the notes…" : "See the tune as notes and hear it played on piano, with the music.";
     return;
   }
+  dropStaleChords(current);
   if (!current.analysis && current.tracks.length) detectChords();
   document.querySelectorAll("#pPlay [data-play]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.play === pianoOpts.play));
   document.querySelectorAll("#pView [data-view]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === pianoOpts.view));

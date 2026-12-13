@@ -285,10 +285,23 @@ export function noteBeats(N, O, T) {
     const bpm = 60 * NOTE_FPS / l; s *= Math.exp(-0.5 * (Math.log2(bpm / 105) / 0.9) ** 2);
     if (s > best) { best = s; P = l; }
   }
-  let p0 = 0, bp = -1;
-  for (let p = 0; p < P; p++) { let s = 0; for (let t = p; t < T; t += P) s += loc[t]; if (s > bp) { bp = s; p0 = p; } }
-  const beats = []; for (let t = p0; t < T; t += P) beats.push(t);
-  return { beats, period: P };
+  // fractional period and phase (a whole-frame period drifts by up to half a frame every beat)
+  const at = (x) => { const i = Math.floor(x), f = x - i; return i < 0 || i + 1 >= T ? 0 : loc[i] * (1 - f) + loc[i + 1] * f; };
+  let bestP = P, p0 = 0, bp = -1;
+  for (let q = P - 1; q <= P + 1; q += 0.02) for (let p = 0; p < q; p += 0.5) {
+    let s = 0; for (let t = p; t < T - 1; t += q) s += at(t);
+    if (s > bp) { bp = s; p0 = p; bestP = q; }
+  }
+  // then let each beat follow the music a little (live players drift), within ±4 frames
+  const beats = []; let drift = 0;
+  for (let k = 0; p0 + k * bestP < T; k++) {
+    const g = p0 + k * bestP + drift;
+    let bi = Math.round(g), bv = -1;
+    for (let d = -4; d <= 4; d++) { const i = Math.round(g) + d; if (i >= 0 && i < T && loc[i] > bv) { bv = loc[i]; bi = i; } }
+    drift += 0.3 * (bi - g);
+    beats.push(Math.max(0, Math.min(T - 1, Math.round(g + 0.5 * (bi - g)))));
+  }
+  return { beats, period: bestP };
 }
 
 function decodeNotes(N, T, swCost, key, beats, voiceIn = false) {
@@ -403,14 +416,16 @@ export function analyseNotes(N, O, T, duration, { voiceIn = false } = {}) {
   // pass 3: change cheaply on the bar line, less so mid-bar, rarely on other beats
   const segs = decodeNotes(N, T, cost((i) => { const k = (i - down + 4) % 4; return k === 0 ? 3 : k === 2 ? 3 * 2.2 : 3 * 5; }), majorKey, beats, voiceIn);
   const clean = theoryClean(segs, majorKey, period * 4);
-  const sec = (f) => +(f / NOTE_FPS).toFixed(2);
+  // Note activations (and so our beat grid) rise a little after each hit: measured ~70 ms on the test set.
+  const LAT = 0.10;
+  const sec = (f) => +Math.max(0, f / NOTE_FPS - LAT).toFixed(3);
   const chords = clean.map((g, i) => ({
     start: i === 0 ? 0 : sec(g.s),
     end: i === clean.length - 1 ? +duration.toFixed(2) : sec(g.e),
     root: g.root, ...(g.root >= 0 ? { q: g.q, minor: fam(g.q) === "min", bass: g.bass } : { minor: false }),
   }));
   const firstDown = beats[down] ?? beats[0] ?? 0;
-  return { key: keyFromChords(chords), chords, beat: { period: +(period / NOTE_FPS).toFixed(4), first: +((beats[0] || 0) / NOTE_FPS).toFixed(3), firstDownbeat: +(firstDown / NOTE_FPS).toFixed(3) } };
+  return { key: keyFromChords(chords), chords, beat: { period: +(period / NOTE_FPS).toFixed(4), first: sec(beats[0] || 0), firstDownbeat: sec(firstDown) } };
 }
 
 // Music-theory clean-up. Short chords (under a bar) must earn their place:
