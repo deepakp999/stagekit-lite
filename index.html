@@ -83,7 +83,7 @@
       <a class="ghstar" data-i="star" href="https://github.com/deepakp999/stagekit-lite" target="_blank" rel="noopener">Free &amp; open source · Star on GitHub</a>
       <footer>
         <p>Runs on your device. Use music you have the right to use.</p>
-        <p class="small"><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · Key/tempo: <a href="https://github.com/cutterbl/SoundTouchJS" rel="noopener">SoundTouchJS</a> · Stems: <a href="https://github.com/facebookresearch/demucs" rel="noopener">HTDemucs</a> via <a href="https://github.com/timcsy/demucs-web" rel="noopener">demucs-web</a>, <a href="https://github.com/Anjok07/ultimatevocalremovergui" rel="noopener">UVR MDX-Net Inst HQ 3</a> by the Ultimate Vocal Remover team, <a href="https://github.com/deezer/spleeter" rel="noopener">Spleeter</a> via <a href="https://github.com/k2-fsa/sherpa-onnx" rel="noopener">sherpa-onnx</a> · Lyrics: <a href="https://github.com/openai/whisper" rel="noopener">Whisper</a> via <a href="https://github.com/huggingface/transformers.js" rel="noopener">Transformers.js</a> · <a href="https://github.com/deepakp999/stagekit-lite" rel="noopener">Source</a></p>
+        <p class="small"><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · Key/tempo: <a href="https://github.com/cutterbl/SoundTouchJS" rel="noopener">SoundTouchJS</a> · Stems: <a href="https://github.com/facebookresearch/demucs" rel="noopener">HTDemucs</a> via <a href="https://github.com/timcsy/demucs-web" rel="noopener">demucs-web</a>, <a href="https://github.com/Anjok07/ultimatevocalremovergui" rel="noopener">UVR MDX-Net Inst HQ 3</a> by the Ultimate Vocal Remover team, <a href="https://github.com/deezer/spleeter" rel="noopener">Spleeter</a> via <a href="https://github.com/k2-fsa/sherpa-onnx" rel="noopener">sherpa-onnx</a> · Lyrics: <a href="https://github.com/openai/whisper" rel="noopener">Whisper</a> via <a href="https://github.com/huggingface/transformers.js" rel="noopener">Transformers.js</a> · Demo: “Honey Just Don't” by Ciera Hoover, remix by Stefan Kartenburg (<a href="https://opengameart.org/node/110830" rel="noopener">CC BY 3.0</a>) · <a href="https://github.com/deepakp999/stagekit-lite" rel="noopener">Source</a></p>
       </footer>
     </aside>
 
@@ -172,13 +172,28 @@
             </div>
             <div id="pianoView" hidden>
               <div class="piano-ctrls">
-                <button id="pMelody" class="chip" aria-pressed="true" data-i="keys">Piano plays melody</button>
-                <button id="pChords" class="chip" aria-pressed="false" data-i="chords">Piano plays chords</button>
+                <div class="ctl"><span class="muted small">Piano plays</span>
+                  <div class="seg" id="pPlay" role="group" aria-label="What the piano plays">
+                    <button data-play="melody"><i class="hand rh"></i>Right hand</button><button data-play="chords"><i class="hand lh"></i>Left hand</button><button data-play="both">Both</button><button data-play="off">Off</button>
+                  </div>
+                </div>
                 <button id="pSinger" class="chip" aria-pressed="true" data-i="mic">Singer</button>
               </div>
-              <canvas id="staffCanvas" class="staffcv" aria-label="Sheet music: melody on the treble clef, chords on the bass clef"></canvas>
-              <canvas id="rollCanvas" class="rollcv" aria-label="Falling notes on a piano keyboard"></canvas>
-              <p class="muted small piano-note"><span class="sw-m"></span> Melody <span class="sw-c"></span> Chords · Notes are found automatically, so a few may be off. <button id="pianoRedo" class="linkbtn">Find again</button></p>
+              <div class="piano-ctrls">
+                <div class="seg" id="pView" role="group" aria-label="View">
+                  <button data-view="roll">Falling notes</button><button data-view="sheet">Sheet music</button>
+                </div>
+                <button id="pPdf" class="chip" data-i="download" hidden>Download PDF</button>
+              </div>
+              <div id="rollWrap">
+                <canvas id="staffCanvas" class="staffcv" aria-label="Notes moving past a playhead: melody on the treble clef, chords on the bass clef"></canvas>
+                <canvas id="rollCanvas" class="rollcv" aria-label="Falling notes on a piano keyboard"></canvas>
+              </div>
+              <div id="sheetWrap" hidden>
+                <p id="sheetMeta" class="muted small"></p>
+                <div id="sheet" class="sheet"></div>
+              </div>
+              <p class="muted small piano-note"><span class="sw-m"></span> Right hand: melody <span class="sw-c"></span> Left hand: chords · Notes are found automatically, so a few may be off. <button id="pianoRedo" class="linkbtn">Find again</button></p>
             </div>
           </div>
         </div>
@@ -357,6 +372,12 @@
   <div id="busy" class="busy" hidden role="status"><span class="spin" aria-hidden="true"></span><span id="busyText"></span></div>
   <div id="toast" class="toast" hidden role="alert"></div>
   <div id="countIn" class="countin" hidden aria-live="assertive"></div>
+  <dialog id="demoPick" class="demopick">
+    <h2>Try a demo song</h2>
+    <p class="muted small">Already split, so you can play straight away. More languages coming soon.</p>
+    <div class="demo-list"></div>
+    <form method="dialog"><button class="btn">Close</button></form>
+  </dialog>
 
   <script type="module" src="js/app.js?v=20261213b"></script>
 </body>

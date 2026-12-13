@@ -1,2 +1,9 @@
-Demo song: "Subah Ki Dhoop" — an original song made for StageKit Lite with Mozart AI (commercial use allowed under Mozart AI's plan terms at the time it was made, 13 Dec 2026). Lyrics written for StageKit Lite.
-Parts separated with UVR MDX-Net Inst HQ 3.
+Demo songs
+
+1. "Subah Ki Dhoop" (Hindi) — an original song made for StageKit Lite with Mozart AI (commercial use allowed under Mozart AI's plan terms when it was made, 13 Dec 2026). Lyrics written for StageKit Lite.
+
+2. "Honey Just Don't" (English) — song/lyrics by Ciera Hoover, remix by Stefan Kartenburg.
+   Licensed under Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/). Source: https://opengameart.org/node/110830
+   Changes: a 66-second excerpt (0:06–1:12) with fades.
+
+Both were separated into voice and music with UVR MDX-Net Inst HQ 3 and encoded as MP3.

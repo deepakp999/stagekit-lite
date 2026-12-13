@@ -7,6 +7,7 @@ import { initAnalytics, track } from "./analytics.js";
 import { ic, hydrateIcons, setIconLabel } from "./icons.js";
 import { guitarSVG, pianoSVG, chordNotes } from "./shapes.js";
 import { PianoView, PianoSynth, chordNotesForStaff } from "./pianoroll.js";
+import { loadVexFlow, estimateBeat, buildScore, renderScore, scoreToPdf } from "./notation.js";
 import { separate, isModelCached, isLiteModelCached, isCleanModelCached, hasWebGPU } from "./separate.js";
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER, MDX } from "./config.js";
 import { SR as CHORD_SR, chordName, keyName, keyUsesFlats, noteName } from "./chords.js";
@@ -38,7 +39,7 @@ async function renderLibrary() {
   const songs = await listSongs();
   const ul = $("#library");
   ul.innerHTML = songs.length ? "" : `<li class="muted small none">Songs you add appear here.</li><li class="none"><button class="btn demo" data-i="play">Try a demo song</button></li>`;
-  ul.querySelector(".demo")?.addEventListener("click", () => loadDemo());
+  ul.querySelector(".demo")?.addEventListener("click", () => pickDemo());
   hydrateIcons(ul);
   for (const s of songs) {
     const li = document.createElement("li");
@@ -1563,8 +1564,9 @@ setupEq();
 
 // ---------- Piano tab: melody (treble clef) + chords (bass clef), falling notes, piano playback ----------
 var pianoView = null, pianoSynth = null, pianoJob = null, pianoLastT = -1;
-var pianoOpts = { melody: true, chords: false };
-try { Object.assign(pianoOpts, JSON.parse(localStorage.getItem("skl-piano") || "{}")); } catch {}
+var pianoOpts = { play: "melody", view: "roll" };
+try { Object.assign(pianoOpts, JSON.parse(localStorage.getItem("skl-piano2") || "{}")); } catch {}
+const savePianoOpts = () => { try { localStorage.setItem("skl-piano2", JSON.stringify(pianoOpts)); } catch {} };
 
 function renderPiano() {
   if (!current) return;
@@ -1585,8 +1587,12 @@ function renderPiano() {
     return;
   }
   if (!current.analysis && current.tracks.length) detectChords();
-  $("#pMelody").setAttribute("aria-pressed", pianoOpts.melody);
-  $("#pChords").setAttribute("aria-pressed", pianoOpts.chords);
+  document.querySelectorAll("#pPlay [data-play]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.play === pianoOpts.play));
+  document.querySelectorAll("#pView [data-view]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === pianoOpts.view));
+  $("#rollWrap").hidden = pianoOpts.view !== "roll";
+  $("#sheetWrap").hidden = pianoOpts.view !== "sheet";
+  $("#pPdf").hidden = pianoOpts.view !== "sheet";
+  if (pianoOpts.view === "sheet") showSheet();
   $("#pSinger").setAttribute("aria-pressed", vi >= 0 && !engine.tracks[vi].mute);
   pianoDataFor();
   pianoView.draw(engine.position * engine.tempo, engine.semitones);
@@ -1628,10 +1634,82 @@ async function findMelody() {
   finally { pianoJob = null; bar.style.width = "0"; if (current?.id === song.id) renderPiano(); }
 }
 $("#pianoFind").onclick = findMelody;
-$("#pianoRedo").onclick = async () => { if (!current) return; current.melody = null; await saveSong(current); findMelody(); };
-const setPianoOpt = (k) => { pianoOpts[k] = !pianoOpts[k]; try { localStorage.setItem("skl-piano", JSON.stringify(pianoOpts)); } catch {} pianoSynth?.stopAll(); renderPiano(); };
-$("#pMelody").onclick = () => setPianoOpt("melody");
-$("#pChords").onclick = () => setPianoOpt("chords");
+$("#pianoRedo").onclick = async () => { if (!current) return; current.melody = null; sheet = null; await saveSong(current); findMelody(); };
+document.querySelectorAll("#pPlay [data-play]").forEach((b) => (b.onclick = () => { pianoOpts.play = b.dataset.play; savePianoOpts(); pianoSynth?.stopAll(); renderPiano(); track("piano_play", { what: pianoOpts.play }); }));
+document.querySelectorAll("#pView [data-view]").forEach((b) => (b.onclick = () => { pianoOpts.view = b.dataset.view; savePianoOpts(); renderPiano(); track("piano_view", { view: pianoOpts.view }); }));
+
+// ---- sheet music (engraved) ----
+var sheet = null; // { songId, shift, width, score, systems, line }
+async function songBeat(song) {
+  if (song.melody?.beat) return song.melody.beat;
+  const music = engine.tracks.filter((t) => !/vocal|voice/i.test(t.name));
+  const use = music.length ? music : engine.tracks;
+  const dur = Math.max(...use.map((t) => t.original.duration)), SR = 11025;
+  const off = new OfflineAudioContext(1, Math.ceil(dur * SR), SR);
+  for (const t of use) { const src = off.createBufferSource(); src.buffer = t.original; src.connect(off.destination); src.start(0); }
+  const sig = (await off.startRendering()).getChannelData(0);
+  const beat = estimateBeat(sig, SR, song.analysis?.chords || []);
+  if (beat && song.melody) { song.melody.beat = beat; saveSong(song); }
+  return beat;
+}
+function scoreFor(song, shift) {
+  const a = song.analysis;
+  return buildScore(song.melody.notes, a ? chordNotesForStaff(a.chords) : [], song.melody.beat, shift, a?.key);
+}
+async function showSheet(force = false) {
+  const song = current, box = $("#sheet");
+  if (!song?.melody?.notes?.length) return;
+  const width = Math.max(320, box.clientWidth - 4), shift = engine.semitones;
+  if (!force && sheet && sheet.songId === song.id && sheet.shift === shift && Math.abs(sheet.width - width) < 30 && song.analysis && sheet.hasChords) return;
+  $("#sheetMeta").textContent = "Writing the sheet music…";
+  try {
+    await loadVexFlow();
+    if (!song.analysis) await detectChords();
+    const beat = await songBeat(song);
+    if (!beat) { $("#sheetMeta").textContent = "This song is too short to write as sheet music."; return; }
+    if (current?.id !== song.id) return;
+    const score = scoreFor(song, shift);
+    const barsPerLine = width < 520 ? 2 : width < 900 ? 3 : 4;
+    const systems = renderScore(box, score, { width, barsPerLine });
+    sheet = { songId: song.id, shift, width, score, systems, line: -1, hasChords: !!song.analysis };
+    $("#sheetMeta").textContent = `About ${score.bpm} beats per minute · 4/4 · key of ${score.key.name}${score.key.name.length ? "" : ""}${score.octaveUp ? " · melody written an octave higher" : ""}`;
+  } catch (e) { $("#sheetMeta").textContent = e?.message || "Couldn't write the sheet music."; }
+}
+function markSheetBar(t) {
+  if (!sheet || $("#sheetWrap").hidden) return;
+  const i = Math.floor((t - sheet.score.t0) / sheet.score.barSeconds);
+  let mark = $("#sheet .barmark");
+  const sys = sheet.systems.find((s) => s.bars.some((b) => b.index === i));
+  if (!sys) { mark?.remove(); return; }
+  const b = sys.bars.find((q) => q.index === i);
+  if (!mark || mark.parentNode !== sys.el) { mark?.remove(); mark = document.createElement("div"); mark.className = "barmark"; sys.el.appendChild(mark); }
+  const frac = Math.min(1, Math.max(0, ((t - sheet.score.t0) / sheet.score.barSeconds) - i));
+  mark.style.left = `${b.x}px`; mark.style.width = `${b.w}px`;
+  mark.style.setProperty("--p", frac.toFixed(3));
+  const li = sheet.systems.indexOf(sys);
+  if (li !== sheet.line && engine.playing) {
+    sheet.line = li;
+    keepLineInView($("#sheet"), sys.el);
+  }
+}
+$("#pPdf").onclick = async () => {
+  const song = current; if (!song?.melody?.notes?.length) return;
+  setBusy("Making the PDF…");
+  try {
+    await loadVexFlow();
+    if (!song.melody.beat) await songBeat(song);
+    const tmp = document.createElement("div");
+    tmp.style.cssText = "position:fixed;left:-10000px;top:0;width:1000px;background:#fff";
+    document.body.appendChild(tmp);
+    const score = scoreFor(song, engine.semitones);
+    const systems = renderScore(tmp, score, { width: 1000, barsPerLine: 4 });
+    const blob = await scoreToPdf(systems, song.title.replace(/^Demo:\s*/, ""), `Melody (right hand) and chords (left hand) · about ${score.bpm} BPM · key of ${score.key.name}${engine.semitones ? ` (shifted ${engine.semitones > 0 ? "+" : ""}${engine.semitones})` : ""} · found automatically, may need corrections`);
+    tmp.remove();
+    download(blob, `${safeName(song.title)} - notes.pdf`);
+    track("piano_pdf");
+  } catch (e) { toast(e?.message || "Couldn't make the PDF."); } finally { setBusy(null); }
+};
+addEventListener("resize", () => { if (pianoOpts.view === "sheet" && activeTab === "piano") { clearTimeout(sheet?._rt); if (sheet) sheet._rt = setTimeout(() => showSheet(), 300); } });
 $("#pSinger").onclick = () => {
   const vi = vocalIndex(); if (vi < 0) return;
   engine.toggleMute(vi); renderTracks(); persistSettings(); renderPiano();
@@ -1648,7 +1726,9 @@ function pianoTick() {
   // play along on piano
   if (!engine.playing || Math.abs(t - pianoLastT) > 0.6) pianoSynth.stopAll();
   pianoLastT = engine.playing ? t : -1;
-  if (!engine.playing || (!pianoOpts.melody && !pianoOpts.chords)) return;
+  if (activeTab === "piano" && pianoOpts.view === "sheet") { if (sheet && sheet.shift !== engine.semitones) showSheet(); markSheetBar(t); }
+  const playM = pianoOpts.play === "melody" || pianoOpts.play === "both", playC = pianoOpts.play === "chords" || pianoOpts.play === "both";
+  if (!engine.playing || (!playM && !playC)) return;
   const ahead = 0.35 * engine.tempo, now = engine.ctx.currentTime;
   const at = (s) => engine.startedAt + (s / engine.tempo - engine.offset);
   const sched = (key, midi, s, e, vel) => {
@@ -1656,8 +1736,8 @@ function pianoTick() {
     pianoSynth.done.add(key);
     pianoSynth.note(midi + engine.semitones, Math.max(now, at(s)), (e - s) / engine.tempo, vel);
   };
-  if (pianoOpts.melody) current.melody.notes.forEach((n, i) => sched(`m${i}`, n.midi, n.start, n.end, 0.5));
-  if (pianoOpts.chords && current.analysis) current.analysis.chords.forEach((c, i) => {
+  if (playM) current.melody.notes.forEach((n, i) => sched(`m${i}`, n.midi, n.start, n.end, 0.5));
+  if (playC && current.analysis) current.analysis.chords.forEach((c, i) => {
     if (c.root < 0) return;
     const r = 48 + c.root;
     [r, r + (c.minor ? 3 : 4), r + 7].forEach((m, j) => sched(`c${i}_${j}`, m, c.start, c.end, 0.18));
@@ -1692,20 +1772,37 @@ function setPractice(on) {
   track("practice_mode", { on });
 }
 $("#practiceBtn").onclick = () => setPractice(!practice);
-async function loadDemo() {
+const DEMOS = [
+  { file: "subah-ki-dhoop", title: "Subah Ki Dhoop", lang: "Hindi", note: "With synced lyrics" },
+  { file: "honey-just-dont", title: "Honey Just Don't", lang: "English", note: "By Ciera Hoover, remix by Stefan Kartenburg (CC BY 3.0)" },
+];
+function pickDemo() {
+  const dlg = $("#demoPick"), list = dlg.querySelector(".demo-list");
+  list.innerHTML = "";
+  for (const d of DEMOS) {
+    const b = document.createElement("button");
+    b.className = "opt";
+    b.innerHTML = `<span class="opt-top"><b></b><span class="tag"></span></span><small></small>`;
+    b.querySelector("b").textContent = d.title; b.querySelector(".tag").textContent = d.lang; b.querySelector("small").textContent = d.note;
+    b.onclick = () => { dlg.close(); loadDemo(d); };
+    list.appendChild(b);
+  }
+  dlg.showModal();
+}
+async function loadDemo(d = DEMOS[0]) {
   setBusy("Loading the demo song…");
   try {
-    const res = await fetch("demo/subah-ki-dhoop.stagekit.zip");
+    const res = await fetch(`demo/${d.file}.stagekit.zip`);
     if (!res.ok) throw new Error("Couldn't load the demo song. Check your connection.");
     const song = await importSongFile(new File([await res.blob()], "demo.stagekit.zip"));
     await renderLibrary();
     await openSong(song.id);
     setTab("mix");
-    track("demo_open");
+    track("demo_open", { song: d.file });
     toast("Demo loaded. Press play, then tap M on Vocals to take the singer out and sing along yourself.");
   } catch (e) { toast(e?.message || "Couldn't open the demo song in this browser."); } finally { setBusy(null); }
 }
-$("#demoBtn").onclick = loadDemo;
+$("#demoBtn").onclick = pickDemo;
 $("#countInBtn").onclick = () => { countIn = !countIn; try { localStorage.setItem("skl-countin", countIn ? "1" : "0"); } catch {} renderPractice(); };
 $("#speedUpBtn").onclick = () => {
   speedUp = !speedUp; loopReps = 0;

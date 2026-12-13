@@ -331,3 +331,19 @@ body:not(.practice) .practice-only { display: none !important; }
 .piano-note .sw-c { background: #8b6cff; }
 .linkbtn { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; font: inherit; text-decoration: underline; }
 @media (max-width: 760px) { .staffcv { height: 170px; } .rollcv { height: 240px; } .tab .i { display: none; } }
+.demopick { width: min(420px, 92vw); }
+.demopick h2 { margin: 0 0 4px; font-size: 1.15rem; }
+.demo-list { display: grid; gap: 10px; margin: 14px 0; }
+.demo-list .opt { text-align: left; }
+.demopick form { display: flex; justify-content: flex-end; }
+.piano-ctrls { align-items: center; justify-content: space-between; }
+.piano-ctrls .ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hand { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+.hand.rh { background: var(--accent); } .hand.lh { background: #8b6cff; }
+.sheet { background: #fdfdfb; border-radius: var(--r-md); padding: 6px 2px; max-height: 520px; overflow: auto; position: relative; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
+.sheet .system { position: relative; }
+.sheet svg { display: block; }
+.barmark { position: absolute; top: 14px; height: 200px; border-radius: 8px; background: rgba(63,208,192,.13); pointer-events: none; }
+.barmark::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--p, 0) * 100%); width: 2px; background: #2bb3a6; border-radius: 2px; }
+#sheetMeta { margin: 0 0 8px; }
+@media (max-width: 760px) { .piano-ctrls .seg button { padding: 5px 9px; font-size: .78rem; } .sheet { max-height: 420px; } }
