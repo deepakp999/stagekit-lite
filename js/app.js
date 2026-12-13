@@ -1592,8 +1592,9 @@ async function loadDemo() {
     const song = await importSongFile(new File([await res.blob()], "demo.stagekit.zip"));
     await renderLibrary();
     await openSong(song.id);
+    setTab("mix");
     track("demo_open");
-    toast("Demo loaded with the voice turned off. Press play and sing along, or tap M on Vocals to hear the singer. Open the Lyrics tab to see the words light up as you sing.");
+    toast("Demo loaded. Press play, then tap M on Vocals to take the singer out and sing along yourself.");
   } catch (e) { toast(e?.message || "Couldn't open the demo song in this browser."); } finally { setBusy(null); }
 }
 $("#demoBtn").onclick = loadDemo;
