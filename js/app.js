@@ -10,9 +10,19 @@ import { PianoView, PianoSynth, chordNotesForStaff, melodyLift, chordRoot, split
 import { loadVexFlow, estimateBeat, buildScore, renderScore, scoreToPdf } from "./notation.js";
 import { separate, isModelCached, isLiteModelCached, isCleanModelCached, hasWebGPU } from "./separate.js";
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER, MDX } from "./config.js";
+import { phrase } from "./melody-fuse.js";
 import { chordName, chordIntervals, keyName, keyUsesFlats, noteName } from "./chords.js";
 const CHORD_SR = 22050; // Basic Pitch rate
 const CHORDS_VERSION = 4;
+// Melody as a pianist plays it (ornaments folded in, legato, on the beat). Raw notes stay saved,
+// so better phrasing later applies to songs already done.
+const phrased = { key: "", notes: [] };
+function melodyNotes(song) {
+  const m = song?.melody; if (!m?.notes?.length) return [];
+  const k = `${song.id}|${m.created}|${m.notes.length}|${m.beat?.beat}|${m.beat?.firstDownbeat}`;
+  if (phrased.key !== k) { phrased.key = k; phrased.notes = phrase(m.notes, m.beat); }
+  return phrased.notes;
+}
 // Older chord results are found again (and the piano's bar lines follow the new beat).
 function dropStaleChords(song) {
   if (song?.analysis && (song.analysis.version || 1) < CHORDS_VERSION && song.tracks?.length) { delete song.analysis; if (song.melody) delete song.melody.beat; }
@@ -1714,7 +1724,7 @@ function renderPiano() {
 }
 function pianoDataFor() {
   const a = current?.analysis;
-  pianoView.setData(current?.melody?.notes || [], a ? chordNotesForStaff(a.chords, current?.melody?.beat) : [], a ? keyUsesFlats(a.key, engine.semitones) : false);
+  pianoView.setData(melodyNotes(current), a ? chordNotesForStaff(a.chords, current?.melody?.beat) : [], a ? keyUsesFlats(a.key, engine.semitones) : false);
 }
 
 // Pitch models that vote on the melody. Phones skip RMVPE (186 MB, heavy) and use the two lighter ones.
@@ -1791,7 +1801,7 @@ async function beatOf(song) {
 const songBeat = beatOf;
 function scoreFor(song, shift) {
   const a = song.analysis;
-  return buildScore(song.melody.notes, a ? chordNotesForStaff(a.chords, song.melody.beat) : [], song.melody.beat, shift, a?.key);
+  return buildScore(melodyNotes(song), a ? chordNotesForStaff(a.chords, song.melody.beat) : [], song.melody.beat, shift, a?.key);
 }
 async function showSheet(force = false) {
   const song = current, box = $("#sheet");
@@ -1874,8 +1884,8 @@ function pianoTick() {
     pianoSynth.note(midi + engine.semitones, Math.max(now, at(s)), (e - s) / engine.tempo, vel);
   };
   pianoSynth.load(new URL("../piano/", import.meta.url).href);
-  const up = melodyLift(current.melody.notes);
-  if (playM) current.melody.notes.forEach((n, i) => sched(`m${i}`, n.midi + up, n.start, n.end, 0.9));
+  const mel = melodyNotes(current), up = melodyLift(mel);
+  if (playM) mel.forEach((n, i) => sched(`m${i}`, n.midi + up, n.start, n.end, 0.9));
   if (playC && current.analysis) splitAtBars(current.analysis.chords, current.melody.beat).forEach((c, i) => {
     if (c.root < 0) return;
     const r = chordRoot(c.root);

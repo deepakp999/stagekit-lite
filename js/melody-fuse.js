@@ -155,3 +155,47 @@ export function dropOutliers(notes) {
     return !(Math.abs(n.midi - med) > 9 && n.end - n.start < 0.5);
   });
 }
+
+// Phrasing: turn the sung line into notes a pianist would play.
+// Indian singing is full of slides and ornaments (meend, gamak): tiny notes a few tens of ms long
+// on the way into or out of the main note. Played on a piano they sound broken, so:
+//  1. ornaments (under ~a sixth of a beat) fold into the neighbouring main note
+//  2. a held note split by vibrato or a soft consonant joins back up (same pitch, tiny gap)
+//  3. legato: each note rings until the next one starts, across short breaths (under half a beat)
+//  4. starts and ends sit on a 16th-note grid, no note shorter than a 16th
+export function phrase(notes, beat) {
+  if (!notes?.length) return notes || [];
+  const B = beat?.beat || 0.5, orn = Math.max(0.09, B / 6), step = B / 4;
+  let n = notes.map((x) => ({ ...x }));
+  for (let pass = 0; pass < 3; pass++) {
+    const out = [];
+    for (let i = 0; i < n.length; i++) {
+      const c = n[i], L = out[out.length - 1], R = n[i + 1];
+      const dur = c.end - c.start;
+      const touchL = L && c.start - L.end < 0.08, touchR = R && R.start - c.end < 0.08;
+      if (dur < orn && (touchL || touchR)) {
+        // into the longer touching neighbour (a slide belongs to the note it leads into or comes from)
+        const lLen = touchL ? L.end - L.start : -1, rLen = touchR ? R.end - R.start : -1;
+        if (lLen >= rLen) L.end = Math.max(L.end, c.end); else R.start = c.start;
+        continue;
+      }
+      const gapL = L ? c.start - L.end : 1;
+      if (L && L.midi === c.midi && gapL < 0.1 && Math.min(dur, L.end - L.start) < orn * 1.5) { L.end = Math.max(L.end, c.end); continue; }
+      out.push(c);
+    }
+    n = out;
+  }
+  const g = (t) => {
+    if (!beat?.beat) return t;
+    const t0 = beat.firstDownbeat || 0;
+    return t0 + Math.round((t - t0) / step) * step;
+  };
+  for (let i = 0; i < n.length; i++) {
+    const c = n[i], R = n[i + 1];
+    if (R && R.start - c.end < B * 0.5) c.end = R.start; // legato over short breaths
+    c.start = Math.max(0, g(c.start));
+    c.end = Math.max(c.start + step, g(c.end));
+    if (i > 0 && c.start < n[i - 1].end) n[i - 1].end = c.start;
+  }
+  return n.filter((c) => c.end - c.start >= step * 0.99);
+}
