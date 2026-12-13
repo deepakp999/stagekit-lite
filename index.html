@@ -146,6 +146,16 @@
             <div class="next"><span class="muted small">Next <span id="chordIn"></span></span><strong id="chordNext">–</strong></div>
             <div class="songkey"><span class="muted small">Song key</span><strong id="songKey">–</strong></div>
           </div>
+          <div class="shapes-head">
+            <span class="muted small">How to play</span>
+            <div class="seg" role="group" aria-label="Chord shapes">
+              <button data-shape="guitar" aria-pressed="true">Guitar</button><button data-shape="piano" aria-pressed="false">Piano</button><button data-shape="off" aria-pressed="false">Hide</button>
+            </div>
+          </div>
+          <div id="shapes" class="shapes">
+            <figure><div id="shapeNow"></div><figcaption id="shapeNowName"></figcaption></figure>
+            <figure class="next"><div id="shapeNext"></div><figcaption id="shapeNextName"></figcaption></figure>
+          </div>
           <div id="chordStrip" class="chordstrip" aria-label="Chords — click one to jump there"></div>
           <p id="chordStatus" class="muted small"></p>
         </div>

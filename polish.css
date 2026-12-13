@@ -283,3 +283,36 @@ body:not(.practice) .practice-only { display: none !important; }
 .dock .eq i { opacity: 0 !important; transition: opacity 300ms var(--ease); }
 .dock.is-playing .eq i { opacity: .45 !important; }
 :root[data-theme="light"] .dock.is-playing .eq i { opacity: .38 !important; }
+
+/* ===== chord shapes ===== */
+.shapes-head { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 8px; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--sunk); border: 1px solid var(--glass-line); }
+.seg button { border: 0; background: transparent; color: var(--muted); padding: 5px 12px; border-radius: 999px; font-size: .82rem; font-weight: 600; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--glass-2); color: var(--text); box-shadow: var(--glass-hi), var(--sh-1); }
+.shapes { display: grid; grid-template-columns: 1.25fr 1fr; gap: 12px; margin-bottom: 12px; }
+.shapes[hidden] { display: none; }
+.shapes figure { margin: 0; padding: 10px; border-radius: var(--r-md); background: var(--glass-2); border: 1px solid var(--glass-line); display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 120px; justify-content: center; }
+.shapes figure.next { opacity: .65; }
+.shapes figure > div { width: 100%; display: flex; justify-content: center; }
+.shapes figcaption { font-weight: 700; font-size: .95rem; }
+.shapes figure.next figcaption::before { content: "Next: "; font-weight: 500; color: var(--muted); }
+.shape.guitar { width: 100%; max-width: 150px; height: auto; }
+.shape.piano { width: 100%; max-width: 260px; height: auto; }
+.shape .fret, .shape .string { stroke: var(--muted); stroke-width: 1; opacity: .7; }
+.shape .nut { fill: var(--text); }
+.shape .dot { fill: var(--accent); }
+.shape .open { fill: none; stroke: var(--accent); stroke-width: 1.6; }
+.shape .mark, .shape .fr, .shape .nl { fill: var(--muted); font: 600 10px Inter, system-ui, sans-serif; text-anchor: middle; }
+.shape .fr { text-anchor: start; }
+.shape .wk { fill: #f4f6f9; stroke: #9aa3b2; stroke-width: 1; }
+.shape .bk { fill: #1b1f27; stroke: #0b0d12; }
+.shape .wk.on, .shape .bk.on { fill: color-mix(in srgb, var(--accent) 55%, #fff); }
+.shape .wk.root, .shape .bk.root { fill: var(--accent); }
+.shape .nl { fill: var(--text); font-size: 9px; }
+@media (max-width: 760px) { .shapes { grid-template-columns: 1fr 1fr; } .shapes figure { min-height: 100px; } }
+.shapes.piano-mode { grid-template-columns: 1fr; }
+.shapes.piano-mode figure { min-height: 0; flex-direction: row; gap: 14px; padding: 10px 14px; }
+.shapes.piano-mode figure > div { flex: 1; }
+.shapes.piano-mode figcaption { min-width: 64px; text-align: left; order: -1; }
+.shapes.piano-mode .shape.piano { max-width: 340px; }
+.shapes.piano-mode figure.next figcaption::before { content: "Next "; display: block; font-size: .75rem; }

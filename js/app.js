@@ -5,9 +5,10 @@ import * as drive from "./drive.js";
 import { initAds } from "./ads.js";
 import { initAnalytics, track } from "./analytics.js";
 import { ic, hydrateIcons, setIconLabel } from "./icons.js";
+import { guitarSVG, pianoSVG, chordNotes } from "./shapes.js";
 import { separate, isModelCached, isLiteModelCached, isCleanModelCached, hasWebGPU } from "./separate.js";
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER, MDX } from "./config.js";
-import { SR as CHORD_SR, chordName, keyName, keyUsesFlats } from "./chords.js";
+import { SR as CHORD_SR, chordName, keyName, keyUsesFlats, noteName } from "./chords.js";
 
 const $ = (s) => document.querySelector(s);
 const engine = new Engine();
@@ -802,6 +803,33 @@ function renderChords() {
   updateChordNow(true);
 }
 
+// Guitar or piano drawings for the current and next chord.
+let shapeMode = "guitar";
+try { shapeMode = localStorage.getItem("skl-shapes") || "guitar"; } catch {}
+function drawShapes(now, next, shift, flats) {
+  const box = $("#shapes");
+  box.hidden = shapeMode === "off";
+  box.classList.toggle("piano-mode", shapeMode === "piano");
+  document.querySelectorAll(".seg [data-shape]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.shape === shapeMode));
+  if (shapeMode === "off") return;
+  const one = (c, el, cap) => {
+    if (!c || c.root < 0) { $(el).innerHTML = ""; $(cap).textContent = ""; return; }
+    const r = c.root + shift;
+    $(el).innerHTML = shapeMode === "piano"
+      ? pianoSVG(r, c.minor, chordNotes(r, c.minor).map((x) => noteName(x, flats)))
+      : guitarSVG(r, c.minor);
+    $(cap).textContent = chordName(c, shift, flats);
+  };
+  one(now, "#shapeNow", "#shapeNowName");
+  one(next, "#shapeNext", "#shapeNextName");
+}
+document.querySelectorAll(".seg [data-shape]").forEach((b) => (b.onclick = () => {
+  shapeMode = b.dataset.shape;
+  try { localStorage.setItem("skl-shapes", shapeMode); } catch {}
+  track("chord_shapes", { mode: shapeMode });
+  updateChordNow(true);
+}));
+
 function updateChordNow(force = false) {
   const a = current?.analysis;
   if (!showChords || !a || $("#chordPanel").hidden) return;
@@ -817,6 +845,7 @@ function updateChordNow(force = false) {
     chordIdx = i;
     $("#chordNow").textContent = chordName(ch[i], shift, flats);
     $("#chordNext").textContent = n < ch.length ? chordName(ch[n], shift, flats) : "–";
+    drawShapes(ch[i], n < ch.length ? ch[n] : null, shift, flats);
     const strip = $("#chordStrip");
     strip.querySelector(".now")?.classList.remove("now");
     const btn = strip.children[i];
