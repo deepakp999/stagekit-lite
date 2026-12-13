@@ -1501,13 +1501,13 @@ $("#practiceBtn").onclick = () => setPractice(!practice);
 async function loadDemo() {
   setBusy("Loading the demo song…");
   try {
-    const res = await fetch("demo/honey-just-dont.stagekit.zip");
+    const res = await fetch("demo/subah-ki-dhoop.stagekit.zip");
     if (!res.ok) throw new Error("Couldn't load the demo song. Check your connection.");
     const song = await importSongFile(new File([await res.blob()], "demo.stagekit.zip"));
     await renderLibrary();
     await openSong(song.id);
     track("demo_open");
-    toast("Demo loaded with the voice turned off. Press play and sing along, or tap M on Vocals to hear the singer. Song: “Honey Just Don't” by Ciera Hoover (CC BY).");
+    toast("Demo loaded with the voice turned off. Press play and sing along, or tap M on Vocals to hear the singer. Lyrics are in the Lyrics tab.");
   } catch (e) { toast(e.message); } finally { setBusy(null); }
 }
 $("#demoBtn").onclick = loadDemo;
