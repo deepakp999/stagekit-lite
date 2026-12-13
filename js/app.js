@@ -1661,7 +1661,7 @@ function renderPiano() {
   pianoView ||= new PianoView($("#staffCanvas"), $("#rollCanvas"));
   pianoSynth ||= new PianoSynth(engine.ctx, engine.master);
   const vi = vocalIndex();
-  if (current.melody && (current.melody.version || 1) < 2) current.melody = null; // older, less accurate finder
+  if (current.melody && (current.melody.version || 1) < 3) current.melody = null; // older, less accurate finder
   const mel = current.melody?.notes;
   const ready = !!mel?.length;
   $("#pianoView").hidden = !ready;
@@ -1700,6 +1700,7 @@ async function findMelody() {
   const vi = vocalIndex();
   if (!current || vi < 0 || pianoJob) return;
   if (tooLongForAI("Finding the melody")) return;
+  if (!current.analysis) { try { await detectChords(); } catch {} }
   const song = current;
   pianoJob = song.id; renderPiano();
   const bar = $("#pianoProg > div");
@@ -1716,10 +1717,10 @@ async function findMelody() {
         else { w.terminate(); resolve(e.data.notes); }
       };
       w.onerror = (e) => { w.terminate(); reject(new Error(e.message || "Melody finder failed")); };
-      w.postMessage({ signal, modelUrl: new URL("../models/basic-pitch.onnx", import.meta.url).href }, [signal.buffer]);
+      w.postMessage({ signal, key: song.analysis?.key || null, modelUrl: new URL("../models/basic-pitch.onnx", import.meta.url).href }, [signal.buffer]);
     });
     const fresh = (await getSong(song.id)) || song;
-    fresh.melody = { notes, version: 2, created: Date.now() };
+    fresh.melody = { notes, version: 3, created: Date.now() };
     fresh.unsaved = true;
     await saveSong(fresh);
     if (current?.id === song.id) { current.melody = fresh.melody; current.unsaved = true; renderBackup(); }
