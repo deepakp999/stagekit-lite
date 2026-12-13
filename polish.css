@@ -378,3 +378,34 @@ dialog { background: color-mix(in srgb, var(--panel) 78%, transparent) !importan
 :root[data-theme="light"] .menu, :root[data-theme="light"] dialog { background: linear-gradient(160deg, rgba(255,255,255,.55), rgba(255,255,255,.25)), rgba(255,255,255,.25) !important; border-color: rgba(255,255,255,.85) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 20px 50px -14px rgba(20,30,50,.3) !important; }
 .menu button, .menu .menulink { text-shadow: 0 1px 2px rgba(0,0,0,.35); }
 :root[data-theme="light"] .menu button, :root[data-theme="light"] .menu .menulink { text-shadow: 0 1px 1px rgba(255,255,255,.7); }
+/* Apple-style "liquid glass": very clear, light blur with boosted colour, bright specular rim,
+   soft inner glow, rounder shape. */
+.menu, dialog {
+  background:
+    radial-gradient(120% 60% at 20% 0%, rgba(255,255,255,.22), transparent 55%),
+    radial-gradient(90% 50% at 100% 100%, rgba(255,255,255,.10), transparent 60%),
+    rgba(255,255,255,.06) !important;
+  backdrop-filter: blur(14px) saturate(200%) brightness(1.08) contrast(.95) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(200%) brightness(1.08) contrast(.95) !important;
+  border: 1px solid rgba(255,255,255,.28) !important;
+  box-shadow:
+    inset 1.5px 1.5px 0 rgba(255,255,255,.45),
+    inset -1px -1px 0 rgba(255,255,255,.12),
+    inset 0 0 22px rgba(255,255,255,.06),
+    0 24px 60px -18px rgba(0,0,0,.55) !important;
+  border-radius: 24px !important;
+}
+.menu { padding: 8px !important; }
+.menu button, .menu .menulink { border-radius: 14px; text-shadow: 0 1px 3px rgba(0,0,0,.55); font-weight: 560; }
+.menu button:hover, .menu .menulink:hover { background: rgba(255,255,255,.12) !important; }
+:root[data-theme="light"] .menu, :root[data-theme="light"] dialog {
+  background:
+    radial-gradient(120% 60% at 20% 0%, rgba(255,255,255,.7), transparent 55%),
+    rgba(255,255,255,.28) !important;
+  backdrop-filter: blur(14px) saturate(190%) brightness(1.04) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(190%) brightness(1.04) !important;
+  border-color: rgba(255,255,255,.9) !important;
+  box-shadow: inset 1.5px 1.5px 0 rgba(255,255,255,1), inset -1px -1px 0 rgba(255,255,255,.5), 0 24px 60px -18px rgba(20,30,50,.35) !important;
+}
+:root[data-theme="light"] .menu button, :root[data-theme="light"] .menu .menulink { text-shadow: 0 1px 2px rgba(255,255,255,.9); }
+:root[data-theme="light"] .menu button:hover { background: rgba(255,255,255,.5) !important; }
