@@ -1643,8 +1643,8 @@ function drawEq() {
     const next = v > prev ? prev + (v - prev) * 0.75 : prev + (v - prev) * 0.25;
     if (Math.abs(next - prev) < 0.002 && !live) continue;
     eqLevels[i] = next;
-    eqBars[i].style.transform = `scaleY(${(0.06 + Math.min(1.3, next) * 1.1).toFixed(3)})`;
-    if (live) eqBars[i].style.setProperty("opacity", (0.15 + Math.min(1, next) * 0.85).toFixed(2), "important");
+    eqBars[i].style.transform = `scaleY(${(0.06 + Math.min(1, next) * 0.94).toFixed(3)})`;
+    if (live) eqBars[i].style.setProperty("opacity", (0.06 + Math.min(1, next) * 0.24).toFixed(2), "important");
     else eqBars[i].style.removeProperty("opacity");
   }
 }

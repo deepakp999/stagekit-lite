@@ -351,3 +351,9 @@ body:not(.practice) .practice-only { display: none !important; }
 .dock.is-playing .eq i { opacity: .15; }
 .eq { -webkit-mask-image: none; mask-image: none; }
 .warm-note { margin: -4px 0 10px; }
+/* equalizer stays in the background: lower than the play button, faint, never over the ±5 s buttons' icons */
+.eq { height: 40px !important; }
+.eq i { height: 75% !important; }
+@media (max-width: 760px) { .eq { height: 40px !important; } }
+.transport .iconbtn { background: transparent; }
+.transport .iconbtn .i { filter: drop-shadow(0 0 6px var(--bg)); }
