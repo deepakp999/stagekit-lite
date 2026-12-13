@@ -6,6 +6,7 @@ import { initAds } from "./ads.js";
 import { initAnalytics, track } from "./analytics.js";
 import { ic, hydrateIcons, setIconLabel } from "./icons.js";
 import { guitarSVG, pianoSVG, chordNotes } from "./shapes.js";
+import { PianoView, PianoSynth, chordNotesForStaff } from "./pianoroll.js";
 import { separate, isModelCached, isLiteModelCached, isCleanModelCached, hasWebGPU } from "./separate.js";
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER, MDX } from "./config.js";
 import { SR as CHORD_SR, chordName, keyName, keyUsesFlats, noteName } from "./chords.js";
@@ -128,7 +129,7 @@ async function exportSong(song) {
   const manifest = {
     format: "stagekit-song", version: 1, app: "StageKit Lite", saved: new Date().toISOString(),
     title: song.title, created: song.created, settings: song.settings || {},
-    analysis: song.analysis || null, lyrics: song.lyrics || null, tracks, original,
+    analysis: song.analysis || null, lyrics: song.lyrics || null, melody: song.melody || null, tracks, original,
   };
   return makeZip([{ name: "manifest.json", data: JSON.stringify(manifest, null, 2) }, ...files]);
 }
@@ -182,6 +183,7 @@ async function importSongFile(file) {
   };
   if (m.original) song.original = asTrack(m.original);
   if (m.analysis) song.analysis = m.analysis;
+  if (m.melody) song.melody = m.melody;
   if (m.lyrics) song.lyrics = m.lyrics;
   await saveSong(song);
   return song;
@@ -428,6 +430,7 @@ async function openSong(id) {
     renderLibrary();
     renderPractice();
     renderBackup();
+    pianoSynth?.stopAll(); if (activeTab === "piano") renderPiano();
     if (st.semitones || (st.tempo && st.tempo !== 1)) await applyKeyTempo();
   } catch (e) {
     console.error(e);
@@ -1253,6 +1256,7 @@ function tick() {
   updateChordNow();
   updateLyricNow();
   drawEq();
+  pianoTick();
   if (!engine.playing && $("#play").classList.contains("playing")) updateLabels();
   requestAnimationFrame(tick);
 }
@@ -1445,6 +1449,7 @@ $("#themeBtn").onclick = () => {
 let activeTab = "mix";
 function setTab(t) {
   activeTab = t;
+  if (t === "piano") setTimeout(renderPiano, 0);
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.tab === t));
   document.querySelectorAll(".pane").forEach((p) => (p.hidden = p.dataset.pane !== t));
   for (const [id, want] of [["#chordsToggle", t === "chords"], ["#lyricsToggle", t === "lyrics"]]) {
@@ -1555,6 +1560,109 @@ function drawEq() {
   }
 }
 setupEq();
+
+// ---------- Piano tab: melody (treble clef) + chords (bass clef), falling notes, piano playback ----------
+var pianoView = null, pianoSynth = null, pianoJob = null, pianoLastT = -1;
+var pianoOpts = { melody: true, chords: false };
+try { Object.assign(pianoOpts, JSON.parse(localStorage.getItem("skl-piano") || "{}")); } catch {}
+
+function renderPiano() {
+  if (!current) return;
+  pianoView ||= new PianoView($("#staffCanvas"), $("#rollCanvas"));
+  pianoSynth ||= new PianoSynth(engine.ctx, engine.master);
+  const vi = vocalIndex();
+  const mel = current.melody?.notes;
+  const ready = !!mel?.length;
+  $("#pianoView").hidden = !ready;
+  $("#pianoSetup").hidden = ready;
+  if (!ready) {
+    const busy = pianoJob === current.id;
+    $("#pianoFind").hidden = vi < 0 || busy;
+    $("#pianoProg").hidden = !busy;
+    $("#pianoMsg").textContent = vi < 0
+      ? "Split the song first (Karaoke is best). The melody is read from the singer's voice."
+      : busy ? "Listening to the singer and writing down the notes…" : "See the tune as notes and hear it played on piano, with the music.";
+    return;
+  }
+  if (!current.analysis && current.tracks.length) detectChords();
+  $("#pMelody").setAttribute("aria-pressed", pianoOpts.melody);
+  $("#pChords").setAttribute("aria-pressed", pianoOpts.chords);
+  $("#pSinger").setAttribute("aria-pressed", vi >= 0 && !engine.tracks[vi].mute);
+  pianoDataFor();
+  pianoView.draw(engine.position * engine.tempo, engine.semitones);
+}
+function pianoDataFor() {
+  const a = current?.analysis;
+  pianoView.setData(current?.melody?.notes || [], a ? chordNotesForStaff(a.chords) : [], a ? keyUsesFlats(a.key, engine.semitones) : false);
+}
+
+async function findMelody() {
+  const vi = vocalIndex();
+  if (!current || vi < 0 || pianoJob) return;
+  const song = current;
+  pianoJob = song.id; renderPiano();
+  const bar = $("#pianoProg > div");
+  try {
+    const t = engine.tracks[vi].original;
+    const off = new OfflineAudioContext(1, Math.ceil(t.duration * 8000), 8000);
+    const src = off.createBufferSource(); src.buffer = t; src.connect(off.destination); src.start(0);
+    const signal = (await off.startRendering()).getChannelData(0).slice();
+    const notes = await new Promise((resolve, reject) => {
+      const w = new Worker(new URL("./melody-worker.js", import.meta.url));
+      w.onmessage = (e) => {
+        if (e.data.progress != null) bar.style.width = `${Math.round(e.data.progress * 100)}%`;
+        else if (e.data.error) { w.terminate(); reject(new Error(e.data.error)); }
+        else { w.terminate(); resolve(e.data.notes); }
+      };
+      w.onerror = (e) => { w.terminate(); reject(new Error(e.message || "Melody finder failed")); };
+      w.postMessage({ signal }, [signal.buffer]);
+    });
+    const fresh = (await getSong(song.id)) || song;
+    fresh.melody = { notes, version: 1, created: Date.now() };
+    fresh.unsaved = true;
+    await saveSong(fresh);
+    if (current?.id === song.id) { current.melody = fresh.melody; current.unsaved = true; renderBackup(); }
+    track("melody_done", { notes: notes.length });
+    if (!notes.length) toast("Couldn't hear a clear melody in the singer's part.");
+  } catch (e) { toast(e?.message || "Couldn't find the melody."); }
+  finally { pianoJob = null; bar.style.width = "0"; if (current?.id === song.id) renderPiano(); }
+}
+$("#pianoFind").onclick = findMelody;
+$("#pianoRedo").onclick = async () => { if (!current) return; current.melody = null; await saveSong(current); findMelody(); };
+const setPianoOpt = (k) => { pianoOpts[k] = !pianoOpts[k]; try { localStorage.setItem("skl-piano", JSON.stringify(pianoOpts)); } catch {} pianoSynth?.stopAll(); renderPiano(); };
+$("#pMelody").onclick = () => setPianoOpt("melody");
+$("#pChords").onclick = () => setPianoOpt("chords");
+$("#pSinger").onclick = () => {
+  const vi = vocalIndex(); if (vi < 0) return;
+  engine.toggleMute(vi); renderTracks(); persistSettings(); renderPiano();
+};
+
+// Called every frame from the player loop.
+function pianoTick() {
+  if (!pianoView || !current?.melody?.notes?.length) return;
+  const t = engine.position * engine.tempo;
+  if (activeTab === "piano" && !$("#pianoView").hidden) {
+    if (current.analysis && !pianoView.chords.length) pianoDataFor();
+    pianoView.draw(t, engine.semitones);
+  }
+  // play along on piano
+  if (!engine.playing || Math.abs(t - pianoLastT) > 0.6) pianoSynth.stopAll();
+  pianoLastT = engine.playing ? t : -1;
+  if (!engine.playing || (!pianoOpts.melody && !pianoOpts.chords)) return;
+  const ahead = 0.35 * engine.tempo, now = engine.ctx.currentTime;
+  const at = (s) => engine.startedAt + (s / engine.tempo - engine.offset);
+  const sched = (key, midi, s, e, vel) => {
+    if (pianoSynth.done.has(key) || s < t - 0.03 || s > t + ahead) return;
+    pianoSynth.done.add(key);
+    pianoSynth.note(midi + engine.semitones, Math.max(now, at(s)), (e - s) / engine.tempo, vel);
+  };
+  if (pianoOpts.melody) current.melody.notes.forEach((n, i) => sched(`m${i}`, n.midi, n.start, n.end, 0.5));
+  if (pianoOpts.chords && current.analysis) current.analysis.chords.forEach((c, i) => {
+    if (c.root < 0) return;
+    const r = 48 + c.root;
+    [r, r + (c.minor ? 3 : 4), r + 7].forEach((m, j) => sched(`c${i}_${j}`, m, c.start, c.end, 0.18));
+  });
+}
 
 // ---------- practice mode, backups, lyric timing ----------
 

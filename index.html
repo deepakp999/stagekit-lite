@@ -111,6 +111,7 @@
           <button class="tab on" data-tab="mix" role="tab" data-i="sliders">Mix</button>
           <button class="tab" data-tab="chords" role="tab" data-i="chords">Chords</button>
           <button class="tab" data-tab="lyrics" role="tab" data-i="mic">Lyrics</button>
+          <button class="tab" data-tab="piano" role="tab" data-i="keys">Piano</button>
           <input id="chordsToggle" type="checkbox" hidden>
           <input id="lyricsToggle" type="checkbox" hidden>
         </nav>
@@ -160,6 +161,26 @@
           <p id="chordStatus" class="muted small"></p>
         </div>
 
+        </div>
+
+        <div class="pane" data-pane="piano" hidden>
+          <div id="pianoPanel" class="pianopanel">
+            <div id="pianoSetup" class="piano-setup">
+              <p id="pianoMsg" class="muted">See the tune as notes and hear it played on piano.</p>
+              <button id="pianoFind" class="btn primary" data-i="sparkles">Find the melody</button>
+              <div id="pianoProg" class="pbar" hidden><div></div></div>
+            </div>
+            <div id="pianoView" hidden>
+              <div class="piano-ctrls">
+                <button id="pMelody" class="chip" aria-pressed="true" data-i="keys">Piano plays melody</button>
+                <button id="pChords" class="chip" aria-pressed="false" data-i="chords">Piano plays chords</button>
+                <button id="pSinger" class="chip" aria-pressed="true" data-i="mic">Singer</button>
+              </div>
+              <canvas id="staffCanvas" class="staffcv" aria-label="Sheet music: melody on the treble clef, chords on the bass clef"></canvas>
+              <canvas id="rollCanvas" class="rollcv" aria-label="Falling notes on a piano keyboard"></canvas>
+              <p class="muted small piano-note"><span class="sw-m"></span> Melody <span class="sw-c"></span> Chords · Notes are found automatically, so a few may be off. <button id="pianoRedo" class="linkbtn">Find again</button></p>
+            </div>
+          </div>
         </div>
 
         <div class="pane" data-pane="lyrics" hidden>
