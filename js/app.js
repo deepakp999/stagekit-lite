@@ -1207,6 +1207,7 @@ function tick() {
   $("#fill").style.width = `${frac * 100}%`;
   updateChordNow();
   updateLyricNow();
+  drawEq();
   if (!engine.playing && $("#play").classList.contains("playing")) updateLabels();
   requestAnimationFrame(tick);
 }
@@ -1470,6 +1471,46 @@ document.addEventListener("keydown", (e) => {
 renderLibrary();
 updateLabels();
 tick();
+// ---------- live equalizer behind the play button: follows the actual sound ----------
+var eqBars = [...document.querySelectorAll(".eq i")];
+var eqLevels = new Float32Array(eqBars.length);
+var eqCalm = matchMedia("(prefers-reduced-motion: reduce)");
+var eqAn = null, eqData = null, eqBands = null;
+function setupEq() {
+  try {
+    eqAn = engine.ctx.createAnalyser();
+    eqAn.fftSize = 1024; eqAn.smoothingTimeConstant = 0.6;
+    engine.master.connect(eqAn);
+    eqData = new Uint8Array(eqAn.frequencyBinCount);
+    // Bars mirror around the play button: bass in the middle, treble at the edges (log-spaced bands).
+    const half = Math.ceil(eqBars.length / 2), lo = 2, hi = 300;
+    const edges = Array.from({ length: half + 1 }, (_, k) => Math.round(lo * Math.pow(hi / lo, k / half)));
+    eqBands = eqBars.map((_, i) => {
+      const d = Math.min(half - 1, Math.floor(Math.abs(i - (eqBars.length - 1) / 2)));
+      return [edges[d], Math.max(edges[d] + 1, edges[d + 1])];
+    });
+  } catch { eqAn = null; }
+}
+function drawEq() {
+  if (!eqAn || $("#dock").hidden) return;
+  const live = engine.playing && !eqCalm.matches;
+  if (live) eqAn.getByteFrequencyData(eqData);
+  for (let i = 0; i < eqBars.length; i++) {
+    let v = 0;
+    if (live) {
+      const [a, b] = eqBands[i];
+      for (let k = a; k < b; k++) v = Math.max(v, eqData[k]);
+      v = Math.pow(v / 255, 1.6) * (1 + i % 3 * 0.04);
+    }
+    const prev = eqLevels[i];
+    const next = v > prev ? prev + (v - prev) * 0.6 : prev + (v - prev) * 0.12; // fast rise, slow fall
+    if (Math.abs(next - prev) < 0.002 && !live) continue;
+    eqLevels[i] = next;
+    eqBars[i].style.transform = `scaleY(${(0.22 + next * 1.25).toFixed(3)})`;
+  }
+}
+setupEq();
+
 // ---------- practice mode, backups, lyric timing ----------
 
 let practice = false, countIn = false, speedUp = false, counting = null, loopReps = 0;
@@ -1507,7 +1548,7 @@ async function loadDemo() {
     await renderLibrary();
     await openSong(song.id);
     track("demo_open");
-    toast("Demo loaded with the voice turned off. Press play and sing along, or tap M on Vocals to hear the singer. Lyrics are in the Lyrics tab.");
+    toast("Demo loaded with the voice turned off. Press play and sing along, or tap M on Vocals to hear the singer. Open the Lyrics tab to see the words light up as you sing.");
   } catch (e) { toast(e.message); } finally { setBusy(null); }
 }
 $("#demoBtn").onclick = loadDemo;
