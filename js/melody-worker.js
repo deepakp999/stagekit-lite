@@ -9,7 +9,7 @@ import { decodeSalience, votePitch, loudnessDb, trackNotes, segment, snapToBeat,
 const CHUNK = 16000 * 20, PAD = 16000; // 20 s pieces with 1 s of context each side
 
 self.onmessage = async (e) => {
-  const { signal, models, key, beat } = e.data;
+  const { signal, models, key, beat, chords } = e.data;
   try {
     const ort = await import(ORT_URL);
     ort.env.wasm.wasmPaths = ORT_WASM_BASE;
@@ -58,7 +58,7 @@ self.onmessage = async (e) => {
     if (!tracks.length) throw new Error("No pitch model could run on this device.");
     const p = votePitch(tracks, T);
     const db = loudnessDb(signal, T);
-    const notes = snapToBeat(dropOutliers(segment(trackNotes(p, key || null), p, db)), beat || null);
+    const notes = snapToBeat(dropOutliers(segment(trackNotes(p, key || null, { chords }), p, db)), beat || null);
     self.postMessage({ notes, info: { models: used } });
   } catch (err) { self.postMessage({ error: String(err?.message || err) }); }
 };

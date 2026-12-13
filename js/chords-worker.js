@@ -31,11 +31,11 @@ async function activations(sig, modelUrl, onProgress) {
 }
 
 self.onmessage = async (e) => {
-  const { signal, modelUrl } = e.data;
+  const { signal, modelUrl, voiceIn } = e.data;
   const progress = (p) => self.postMessage({ progress: p });
   try {
     const { N, O, T } = await activations(signal, modelUrl, progress);
-    self.postMessage({ done: true, result: { ...analyseNotes(N, O, T, signal.length / SR), method: "notes" } });
+    self.postMessage({ done: true, result: { ...analyseNotes(N, O, T, signal.length / SR, { voiceIn }), method: "notes" } });
   } catch (err) {
     console.warn("note model failed, using chroma", err);
     try {

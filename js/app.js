@@ -12,7 +12,7 @@ import { separate, isModelCached, isLiteModelCached, isCleanModelCached, hasWebG
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER, MDX } from "./config.js";
 import { chordName, chordIntervals, keyName, keyUsesFlats, noteName } from "./chords.js";
 const CHORD_SR = 22050; // Basic Pitch rate
-const CHORDS_VERSION = 2;
+const CHORDS_VERSION = 3;
 let simpleChords = false;
 try { simpleChords = localStorage.getItem("skl-simple-chords") === "1"; } catch {}
 
@@ -798,7 +798,7 @@ async function detectChords() {
         else if (e.data.error) { w.terminate(); reject(new Error(e.data.error)); }
       };
       w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
-      w.postMessage({ signal, modelUrl: new URL("../models/basic-pitch.onnx", import.meta.url).href }, [signal.buffer]);
+      w.postMessage({ signal, voiceIn: source === "mix", modelUrl: new URL("../models/basic-pitch.onnx", import.meta.url).href }, [signal.buffer]);
     });
     const fresh = await getSong(song.id);
     if (!fresh) return;
@@ -1744,7 +1744,7 @@ async function findMelody() {
         else { w.terminate(); resolve(e.data.notes); }
       };
       w.onerror = (e) => { w.terminate(); reject(new Error(e.message || "Melody finder failed")); };
-      w.postMessage({ signal, key: song.analysis?.key || null, beat, models: pitchModels() }, [signal.buffer]);
+      w.postMessage({ signal, key: song.analysis?.key || null, chords: song.analysis?.chords || null, beat, models: pitchModels() }, [signal.buffer]);
     });
     const fresh = (await getSong(song.id)) || song;
     fresh.melody = { notes, version: 4, beat, created: Date.now() };
@@ -1766,6 +1766,13 @@ var sheet = null; // { songId, shift, width, score, systems, line }
 async function beatOf(song) {
   if (song.melody?.beat) return song.melody.beat;
   if (!song.analysis) { try { await detectChords(); } catch {} }
+  const ab = song.analysis?.beat;
+  if (ab?.period && ab.firstDownbeat != null) { // same beat and bar lines as the chords
+    const fd = ab.firstDownbeat - Math.floor(ab.firstDownbeat / (ab.period * 4)) * ab.period * 4;
+    const beat = { bpm: 60 / ab.period, beat: ab.period, firstDownbeat: fd };
+    if (song.melody) { song.melody.beat = beat; saveSong(song); }
+    return beat;
+  }
   const music = engine.tracks.filter((t) => !/vocal|voice/i.test(t.name));
   const use = music.length ? music : engine.tracks;
   const dur = Math.max(...use.map((t) => t.original.duration)), SR = 11025;

@@ -291,7 +291,7 @@ export function noteBeats(N, O, T) {
   return { beats, period: P };
 }
 
-function decodeNotes(N, T, onbeat, key, beats) {
+function decodeNotes(N, T, swCost, key, beats, voiceIn = false) {
   // chroma (all notes) and bass chroma (notes below C4, lower = stronger)
   const C0 = new Float32Array(T * 12), B0 = new Float32Array(T * 12);
   for (let t = 0; t < T; t++) for (let k = 0; k < 88; k++) {
@@ -322,13 +322,13 @@ function decodeNotes(N, T, onbeat, key, beats) {
     }
     emit[t * S + NC] = en < 0.15 ? 2 : 0.3;
   }
-  const K = 12, SW = 3, OFF = 4;
+  const K = 12, SW = 3;
   let prev = new Float32Array(S), cur = new Float32Array(S);
   const back = new Int16Array(T * S);
   for (let s = 0; s < S; s++) prev[s] = K * emit[s];
   for (let t = 1; t < T; t++) {
     let bi = 0; for (let s = 1; s < S; s++) if (prev[s] > prev[bi]) bi = s;
-    const mv = prev[bi] - (onbeat && !onbeat[t] ? SW * OFF : SW);
+    const mv = prev[bi] - (swCost ? swCost[t] : SW);
     for (let s = 0; s < S; s++) {
       const stay = prev[s] >= mv;
       cur[s] = (stay ? prev[s] : mv) + K * emit[t * S + s];
@@ -366,11 +366,11 @@ function decodeNotes(N, T, onbeat, key, beats) {
     rest.sort((a, b) => a - b); const fl = rest.length ? rest[rest.length >> 1] : 0;
     const rel = (p) => (tre[p] - fl) / Math.max(tri - fl, 1e-6);
     if (g.q === "maj" || g.q === "min") {
-      const b7 = rel((r + 10) % 12), M7 = rel((r + 11) % 12), TH = 0.55;
+      const b7 = rel((r + 10) % 12), M7 = rel((r + 11) % 12), TH = voiceIn ? 0.9 : 0.55;
       if (g.q === "maj" && M7 > TH && M7 > b7) g.q = "maj7";
       else if (b7 > TH) g.q = g.q === "maj" ? "7" : "min7";
       // 9ths need clearer evidence: the melody often passes through the 2nd
-      if (rel((r + 2) % 12) > 1.0) g.q = { maj: "add9", min: "madd9", "7": "9", min7: "m9" }[g.q] || g.q;
+      if (!voiceIn && rel((r + 2) % 12) > 1.0) g.q = { maj: "add9", min: "madd9", "7": "9", min7: "m9" }[g.q] || g.q;
     }
     let bp = tones[0]; for (const p of tones) if (bass[p] > bass[bp]) bp = p;
     g.bass = bass[bp] > 1.3 * bass[r] ? (bp - r + 12) % 12 : 0;
@@ -388,19 +388,59 @@ function decodeNotes(N, T, onbeat, key, beats) {
  * Chords from Basic Pitch activations. N, O: Float32Array [T × 88] (note and onset), at NOTE_FPS.
  * Returns { key, chords: [{ start, end, root, q, minor, bass }], beat: { period, first } }.
  */
-export function analyseNotes(N, O, T, duration) {
+export function analyseNotes(N, O, T, duration, { voiceIn = false } = {}) {
   const { beats, period } = noteBeats(N, O, T);
-  const onbeat = new Uint8Array(T);
-  for (const b of beats) for (let d = -2; d <= 2; d++) if (b + d >= 0 && b + d < T) onbeat[b + d] = 1;
   const pass1 = decodeNotes(N, T, null, null, null);
   const k1 = keyFromChords(pass1.map((g) => ({ start: g.s, end: g.e, root: g.root, minor: fam(g.q) === "min" })));
   const majorKey = k1 ? (k1.minor ? (k1.root + 3) % 12 : k1.root) : null;
-  const segs = decodeNotes(N, T, onbeat, majorKey, beats);
+  // pass 2: changes only near beats, to find where bars start
+  const cost = (fn) => { const c = new Float32Array(T).fill(12 * 3 * 6); beats.forEach((b, i) => { for (let d = -2; d <= 2; d++) if (b + d >= 0 && b + d < T) c[b + d] = Math.min(c[b + d], fn(i)); }); return c; };
+  const pass2 = decodeNotes(N, T, cost(() => 3 * 4), majorKey, beats);
+  const nearestBeat = (f) => { let bi = 0; for (let i = 1; i < beats.length; i++) if (Math.abs(beats[i] - f) < Math.abs(beats[bi] - f)) bi = i; return bi; };
+  const votes = [0, 0, 0, 0];
+  for (const g of pass2) if (g.s > 0) votes[nearestBeat(g.s) % 4] += 1;
+  const down = votes.indexOf(Math.max(...votes));
+  // pass 3: change cheaply on the bar line, less so mid-bar, rarely on other beats
+  const segs = decodeNotes(N, T, cost((i) => { const k = (i - down + 4) % 4; return k === 0 ? 3 : k === 2 ? 3 * 2.2 : 3 * 5; }), majorKey, beats, voiceIn);
+  const clean = theoryClean(segs, majorKey, period * 4);
   const sec = (f) => +(f / NOTE_FPS).toFixed(2);
-  const chords = segs.map((g, i) => ({
+  const chords = clean.map((g, i) => ({
     start: i === 0 ? 0 : sec(g.s),
-    end: i === segs.length - 1 ? +duration.toFixed(2) : sec(g.e),
+    end: i === clean.length - 1 ? +duration.toFixed(2) : sec(g.e),
     root: g.root, ...(g.root >= 0 ? { q: g.q, minor: fam(g.q) === "min", bass: g.bass } : { minor: false }),
   }));
-  return { key: keyFromChords(chords), chords, beat: { period: +(period / NOTE_FPS).toFixed(4), first: +((beats[0] || 0) / NOTE_FPS).toFixed(3) } };
+  const firstDown = beats[down] ?? beats[0] ?? 0;
+  return { key: keyFromChords(chords), chords, beat: { period: +(period / NOTE_FPS).toFixed(4), first: +((beats[0] || 0) / NOTE_FPS).toFixed(3), firstDownbeat: +(firstDown / NOTE_FPS).toFixed(3) } };
+}
+
+// Music-theory clean-up. Short chords (under a bar) must earn their place:
+//  - same root as a neighbour (a quick sus, 7th, add9 or bass-note change) → folded into the main chord
+//  - shorter than half a bar → folded into the neighbour it sounds closest to
+//  - outside the key and not leading naturally into the next chord (a secondary dominant, e.g. A7 → D) → folded
+function theoryClean(segs, key, bar) {
+  const len = (g) => g.e - g.s;
+  const shares = (a, b) => { if (a.root < 0 || b.root < 0) return 0; const A = QUALITY[a.q].map((x) => (a.root + x) % 12); return QUALITY[b.q].filter((x) => A.includes((b.root + x) % 12)).length; };
+  const leadsInto = (g, next) => next && next.root >= 0 && g.root >= 0 && fam(g.q) === "maj" && (g.root - next.root + 12) % 12 === 7;
+  let out = segs.map((g) => ({ ...g }));
+  for (let pass = 0; pass < 4; pass++) {
+    let changed = false;
+    for (let i = 0; i < out.length; i++) {
+      const g = out[i], P = out[i - 1], Nx = out[i + 1];
+      if (!g || len(g) >= bar * 0.95) continue;
+      let into = null;
+      if (P && P.root === g.root && P.root >= 0) into = P;
+      else if (Nx && Nx.root === g.root && Nx.root >= 0) into = Nx;
+      else if (len(g) < bar * 0.45) into = !P ? Nx : !Nx ? P : shares(g, P) >= shares(g, Nx) ? P : Nx;
+      else if (g.root >= 0 && key != null && !isDiatonic(g.root, g.q, key) && !leadsInto(g, Nx)) into = !P ? Nx : !Nx ? P : len(P) >= len(Nx) ? P : Nx;
+      if (!into) continue;
+      if (into === P) P.e = g.e; else Nx.s = g.s;
+      out.splice(i, 1); i--; changed = true;
+    }
+    // neighbours that ended up identical
+    const m = [];
+    for (const g of out) { const L = m[m.length - 1]; if (L && L.root === g.root && L.q === g.q && L.bass === g.bass) L.e = g.e; else m.push(g); }
+    out = m;
+    if (!changed) break;
+  }
+  return out;
 }

@@ -51,13 +51,22 @@ export function loudnessDb(sig16, T) {
 }
 
 // Viterbi note tracker: state 0 = silence, 1..K = MIDI lo..hi.
-export function trackNotes(p, key, { lo = 36, hi = 84, sigma = 0.4 } = {}) {
+import { chordIntervals } from "./chords.js";
+// chords (optional): notes of the chord playing at that moment get a small pull, so an unclear
+// note leans towards the harmony (a passing note that is clearly sung still wins).
+export function trackNotes(p, key, { lo = 36, hi = 84, sigma = 0.4, chords = null } = {}) {
   const T = p.length, K = hi - lo + 1, S = K + 1;
   const inKey = new Float32Array(K);
   if (key) {
     const sc = new Set((key.minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]).map((i) => (key.root + i) % 12));
     for (let k = 0; k < K; k++) inKey[k] = sc.has((lo + k) % 12) ? 0.25 : 0;
   }
+  const chordAt = new Int16Array(p.length).fill(-1), tones = [];
+  if (chords) chords.forEach((c, i) => {
+    if (c.root < 0) return;
+    tones[i] = new Set(chordIntervals(c).map((x) => (c.root + x) % 12));
+    for (let t = Math.max(0, Math.round(c.start * 100)); t < Math.min(p.length, Math.round(c.end * 100)); t++) chordAt[t] = i;
+  });
   const stay = Math.log(0.995), n2s = Math.log(0.003), s2n = Math.log(0.02 / K), n2n = Math.log(0.002 / K), s2s = Math.log(0.98);
   const unvSil = Math.log(0.9), unvNote = Math.log(0.15), vSil = Math.log(0.03);
   const V = new Float64Array(S).fill(-1e9); V[0] = 0;
@@ -78,7 +87,7 @@ export function trackNotes(p, key, { lo = 36, hi = 84, sigma = 0.4 } = {}) {
     if (x !== x) { nv[0] += unvSil; for (let s = 1; s < S; s++) nv[s] += unvNote; }
     else {
       nv[0] += vSil;
-      for (let s = 1; s < S; s++) { const d = (x - (lo + s - 1)) / sigma; nv[s] += -1.6 * Math.log1p(d * d) + inKey[s - 1]; }
+      for (let s = 1; s < S; s++) { const d = (x - (lo + s - 1)) / sigma; nv[s] += -1.6 * Math.log1p(d * d) + inKey[s - 1] + (chordAt[t] >= 0 && tones[chordAt[t]].has((lo + s - 1) % 12) ? 0.15 : 0); }
     }
     let m = -Infinity; for (let s = 0; s < S; s++) if (nv[s] > m) m = nv[s];
     for (let s = 0; s < S; s++) V[s] = nv[s] - m;
