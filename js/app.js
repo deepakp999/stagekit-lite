@@ -1046,8 +1046,24 @@ function updateLyricNow(force = false) {
   const el = box.children[i];
   if (el) {
     el.classList.add("now");
-    box.scrollTop = el.offsetTop - box.offsetTop - box.clientHeight / 2 + el.clientHeight / 2;
+    keepLineInView(box, el);
   }
+}
+
+// Keep the current line in the middle of the lyrics box, and the box's line on screen (above the player bar).
+function keepLineInView(box, el) {
+  const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const br = box.getBoundingClientRect(), er = el.getBoundingClientRect();
+  box.scrollTo({ top: box.scrollTop + (er.top - br.top) - box.clientHeight / 2 + er.height / 2, behavior: smooth ? "smooth" : "auto" });
+  requestAnimationFrame(() => {
+    const r = el.getBoundingClientRect();
+    const topLimit = ($(".topbar")?.getBoundingClientRect().bottom || 0) + 12;
+    const bottomLimit = innerHeight - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--dock-h")) || 0) - 12;
+    if (r.top < topLimit || r.bottom > bottomLimit) {
+      const target = scrollY + r.top - (topLimit + (bottomLimit - topLimit) / 2 - r.height / 2);
+      window.scrollTo({ top: Math.max(0, target), behavior: smooth ? "smooth" : "auto" });
+    }
+  });
 }
 
 function toggleEditLyrics() {
@@ -1105,7 +1121,7 @@ function markSyncNext() {
   const box = $("#lyricsLines");
   box.querySelector(".next")?.classList.remove("next");
   const el = box.children[lyrSyncing.i];
-  if (el) { el.classList.add("next"); box.scrollTop = el.offsetTop - box.offsetTop - box.clientHeight / 2 + el.clientHeight / 2; }
+  if (el) { el.classList.add("next"); keepLineInView(box, el); }
 }
 function syncNext() {
   const L = current?.lyrics;
