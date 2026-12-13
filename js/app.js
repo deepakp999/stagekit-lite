@@ -1086,6 +1086,7 @@ async function savePastedLyrics() {
   lyrPasting = false;
   await saveSong(current);
   renderLyrics();
+  renderBackup();
   if (!lines.some((l) => l.start != null)) toast("Tap Sync, play the song, and tap Next line as each line starts.");
 }
 
