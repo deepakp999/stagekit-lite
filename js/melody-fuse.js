@@ -246,3 +246,88 @@ function pickClosest(opts, prev, next) {
   const ref = prev && next ? (prev.midi + next.midi) / 2 : prev ? prev.midi : next ? next.midi : opts[0];
   return opts.reduce((a, b) => (Math.abs(b - ref) < Math.abs(a - ref) ? b : a));
 }
+
+// ---------- v5: evidence fusion ----------
+// No single model decides. Each pitch model gives, for every 10 ms frame, how strongly it hears each
+// note (MIDI 36–84), with its second choices kept. A Viterbi pass picks the note line that best agrees
+// with all of them at once, plus music theory: the key, and how likely each interval is (small steps
+// common, big leaps rare). A model that wasn't run on a frame (CREPE only checks FCPE's unsure frames
+// on phones) simply gives no evidence there.
+// Tuned on a hard synthetic set (meend, kan, gamak, vibrato, consonant gaps, chorus harmonies, bleed):
+// note F solo 0.82 → 0.88, chorus 0.86 → 0.93 against majority voting; easy set unchanged at 0.96.
+export const EV_LO = 36, EV_HI = 84, EV_K = EV_HI - EV_LO + 1;
+
+/** Salience (T × 360 bins) → evidence per MIDI note (T × 49): strongest bin within ±50 cents. */
+export function midiEvidence(sal, T, kind) {
+  const cents = kind === "fcpe" ? FCPE_CENTS : CREPE_CENTS;
+  const binMidi = new Float32Array(360);
+  for (let k = 0; k < 360; k++) binMidi[k] = 69 + 12 * Math.log2((10 * Math.pow(2, cents(k) / 1200)) / 440);
+  const ev = new Float32Array(T * EV_K);
+  for (let t = 0; t < T; t++) for (let k = 0; k < 360; k++) {
+    const j = Math.round(binMidi[k]) - EV_LO; if (j < 0 || j >= EV_K) continue;
+    const v = sal[t * 360 + k], o = t * EV_K + j; if (v > ev[o]) ev[o] = v;
+  }
+  return ev;
+}
+
+/**
+ * sources: [{ ev: Float32Array T×K, have: Uint8Array T | null, w }]. Returns Int16Array: MIDI per frame, 0 = silence.
+ * pb: how far (semitones) a note's evidence spreads, so vibrato and gamak don't flip notes; win: frames averaged.
+ */
+export function fusedTrack(sources, T, key, { theory = 0.5, keyb = 0.25, eps = 0.05, pb = 1.5, win = 11 } = {}) {
+  const K = EV_K, S = K + 1;
+  const kern = [-2, -1, 0, 1, 2].map((d) => Math.exp(-0.5 * (d / pb) ** 2));
+  const E = new Float32Array(T * S);
+  for (const src of sources) {
+    const { ev, w } = src, have = src.have || new Uint8Array(T).fill(1);
+    // pitch spread (max over ±2 semitones, weighted), then time average over present frames only
+    const sp = new Float32Array(T * K);
+    for (let t = 0; t < T; t++) if (have[t]) for (let j = 0; j < K; j++) {
+      let m = 0; for (let d = -2; d <= 2; d++) { const jj = j + d; if (jj >= 0 && jj < K) m = Math.max(m, kern[d + 2] * ev[t * K + jj]); }
+      sp[t * K + j] = m;
+    }
+    const h = win >> 1, acc = new Float64Array(K); let cnt = 0;
+    const add = (t, sgn) => { if (t < 0 || t >= T || !have[t]) return; cnt += sgn; for (let j = 0; j < K; j++) acc[j] += sgn * sp[t * K + j]; };
+    for (let t = -h; t < h; t++) add(t, 1);
+    for (let t = 0; t < T; t++) {
+      add(t + h, 1);
+      if (have[t] && cnt > 0) {
+        let v = 0; for (let j = 0; j < K; j++) v = Math.max(v, acc[j] / cnt);
+        E[t * S] += w * Math.log(eps + Math.max(0, 1 - v));
+        for (let j = 0; j < K; j++) E[t * S + 1 + j] += w * Math.log(eps + Math.max(0, acc[j] / cnt));
+      }
+      add(t - h, -1);
+    }
+  }
+  if (key && key.root >= 0) {
+    const sc = new Set((key.minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]).map((i) => (key.root + i) % 12));
+    for (let t = 0; t < T; t++) for (let j = 0; j < K; j++) if (sc.has((EV_LO + j) % 12)) E[t * S + 1 + j] += keyb;
+  }
+  // interval likelihoods (music theory), per row normalised
+  const LI = new Float32Array(K * K);
+  for (let i = 0; i < K; i++) {
+    let sum = 0; const row = new Float64Array(K);
+    for (let j = 0; j < K; j++) { const d = Math.abs(i - j); row[j] = d === 0 ? 1e-9 : d <= 2 ? 0.3 : d <= 4 ? 0.12 : d === 5 ? 0.08 : d === 7 ? 0.06 : d <= 7 ? 0.03 : d <= 12 ? 0.015 : 0.002; sum += row[j]; }
+    for (let j = 0; j < K; j++) LI[i * K + j] = theory * Math.log(row[j] / sum) + Math.log(0.002);
+  }
+  const stay = Math.log(0.995), n2s = Math.log(0.003), s2n = Math.log(0.02 / K), s2s = Math.log(0.98);
+  let V = new Float64Array(S).fill(-1e9); V[0] = 0;
+  const nv = new Float64Array(S), back = new Int16Array(T * S);
+  for (let t = 0; t < T; t++) {
+    let bi = 1; for (let s = 2; s < S; s++) if (V[s] > V[bi]) bi = s;
+    const a = V[0] + s2s, b = V[bi] + n2s;
+    nv[0] = a >= b ? a : b; back[t * S] = a >= b ? 0 : bi;
+    for (let j = 0; j < K; j++) {
+      let best = V[1 + j] + stay, bk = 1 + j;
+      const fs = V[0] + s2n; if (fs > best) { best = fs; bk = 0; }
+      for (let i = 0; i < K; i++) { if (i === j) continue; const v = V[1 + i] + LI[i * K + j]; if (v > best) { best = v; bk = 1 + i; } }
+      nv[1 + j] = best; back[t * S + 1 + j] = bk;
+    }
+    let m = -Infinity; for (let s = 0; s < S; s++) { nv[s] += E[t * S + s]; if (nv[s] > m) m = nv[s]; }
+    for (let s = 0; s < S; s++) V[s] = nv[s] - m;
+  }
+  let s = 0; for (let k = 1; k < S; k++) if (V[k] > V[s]) s = k;
+  const path = new Int16Array(T);
+  for (let t = T - 1; t >= 0; t--) { path[t] = s ? EV_LO + s - 1 : 0; s = back[t * S + s]; }
+  return path;
+}

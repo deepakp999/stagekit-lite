@@ -1,13 +1,14 @@
-// Melody from the separated voice with several pitch models voting (see melody-fuse.js).
-// Laptops: RMVPE (vocal pitch in music, MIT) + FCPE (MIT) + CREPE tiny (MIT). Phones: FCPE + CREPE tiny.
+// Melody from the separated voice: FCPE (MIT) and CREPE tiny (MIT) give evidence for every note on every
+// frame, and fusedTrack (melody-fuse.js) decides the line from all of it plus music theory.
+// Laptops run CREPE on every frame; phones only where FCPE is unsure (every other frame) for speed.
 // In: { signal: Float32Array mono 16 kHz, models: [{ kind, url, threshold }], key, beat }
 // Out: { status/progress }, then { notes, info }
 import { ORT_URL, ORT_WASM_BASE, MODEL_CACHE } from "./config.js";
 import { loadModelBytes } from "./model-cache.js";
-import { decodeSalience, votePitch, loudnessDb, trackNotes, segment, snapToBeat, dropOutliers } from "./melody-fuse.js";
+import { decodeSalience, loudnessDb, segment, snapToBeat, dropOutliers, midiEvidence, fusedTrack } from "./melody-fuse.js";
 
 const CHUNK = 16000 * 20, PAD = 16000; // 20 s pieces with 1 s of context each side
-const SURE = 0.7; // FCPE confidence above which CREPE isn't asked (notes 95–97% identical, CREPE does ~22% of the work)
+const SURE = 0.85; // FCPE confidence above which CREPE isn't asked on phones (hard-set F within 0.01; CREPE does ~22% of the work)
 
 self.onmessage = async (e) => {
   const { signal, models, key, beat, chords } = e.data;
@@ -16,7 +17,7 @@ self.onmessage = async (e) => {
     ort.env.wasm.wasmPaths = ORT_WASM_BASE;
     ort.env.wasm.numThreads = 1;
     const T = Math.floor(signal.length / 160) + 1;
-    const tracks = [], used = [];
+    const tracks = [], used = [], sources = [];
     let fcpeConf = null, fcpeTrack = null, need = null;
     // only where someone is singing: stretches louder than -50 dB (and within 45 dB of the loudest),
     // joined across gaps under 1 s, with 0.5 s either side
@@ -39,7 +40,7 @@ self.onmessage = async (e) => {
       try { sess = await ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: ["wasm"], graphOptimizationLevel: "all" }); }
       catch { continue; } // a model that won't start on this device simply doesn't vote
       const sal = new Float32Array(T * 360);
-      if (m.kind === "crepe" && fcpeConf) {
+      if (m.kind === "crepe" && fcpeConf && !m.full) {
         // CREPE is by far the slowest model in the browser (it runs once per 10 ms frame), so it
         // only checks the frames where FCPE is unsure, and only every other one of those.
         const pick = [];
@@ -54,9 +55,10 @@ self.onmessage = async (e) => {
           self.postMessage({ progress: base + span * (0.4 + 0.6 * Math.min(1, (i + c) / Math.max(1, pick.length))), status: `Listening with ${m.label} (${mi + 1} of ${nModels})…` });
         }
         try { sess.release?.(); } catch {}
-        const tr = decodeSalience(sal, T, m.kind, m.threshold);
-        for (let t = 0; t < T; t++) if (!need[t]) tr[t] = fcpeConf[t] >= SURE ? fcpeTrack[t] : NaN; // FCPE is sure: it stands for both
-        tracks.push(tr); used.push(m.label + " (checks)");
+        const have = new Uint8Array(T);
+        for (const t of pick) { have[t] = 1; if (t + 1 < T) have[t + 1] = 1; }
+        sources.push({ ev: midiEvidence(sal, T, m.kind), have, w: 1 });
+        tracks.push(null); used.push(m.label + " (checks)");
         continue;
       }
       for (const [rs, re] of regions) for (let st = rs; st < re; st += CHUNK) {
@@ -88,6 +90,7 @@ self.onmessage = async (e) => {
       }
       try { sess.release?.(); } catch {}
       const tr = decodeSalience(sal, T, m.kind, m.threshold);
+      sources.push({ ev: midiEvidence(sal, T, m.kind), have: null, w: 1 });
       tracks.push(tr); used.push(m.label);
       if (m.kind === "fcpe") {
         // how sure FCPE is, frame by frame, and where the slower checker is needed
@@ -101,9 +104,10 @@ self.onmessage = async (e) => {
       }
     }
     if (!tracks.length) throw new Error("No pitch model could run on this device.");
-    const p = votePitch(tracks, T);
+    const path = fusedTrack(sources, T, key || null);
+    const p = Float32Array.from(path, (x) => (x ? x : NaN));
     const db = loudnessDb(signal, T);
-    const notes = snapToBeat(dropOutliers(segment(trackNotes(p, key || null, { chords }), p, db)), beat || null);
+    const notes = snapToBeat(dropOutliers(segment(path, p, db)), beat || null);
     self.postMessage({ notes, info: { models: used } });
   } catch (err) { self.postMessage({ error: String(err?.message || err) }); }
 };

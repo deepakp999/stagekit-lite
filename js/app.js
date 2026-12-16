@@ -1731,9 +1731,8 @@ function pianoDataFor() {
 function pitchModels() {
   const hf = (repo, file) => (/^(localhost|127\.)/.test(location.hostname) ? `https://huggingface.co/${repo}/resolve/main/${file}` : `/hf/${repo}/resolve/main/${file}`);
   const list = [];
-  if (!IS_MOBILE) list.push({ kind: "rmvpe", label: "RMVPE", url: hf("Scicom-intl/rmvpe-onnx", "rmvpe.onnx"), threshold: 0.35 });
   list.push({ kind: "fcpe", label: "FCPE", url: hf("Scicom-intl/fcpe-onnx", "fcpe.onnx"), threshold: 0.33 });
-  list.push({ kind: "crepe", label: "CREPE", url: hf("Scicom-intl/crepe-onnx", "crepe-tiny.onnx"), threshold: 0.58 });
+  list.push({ kind: "crepe", label: "CREPE", url: hf("Scicom-intl/crepe-onnx", "crepe-tiny.onnx"), threshold: 0.58, full: !IS_MOBILE });
   return list;
 }
 async function findMelody() {
@@ -1764,7 +1763,7 @@ async function findMelody() {
       w.postMessage({ signal, key: song.analysis?.key || null, chords: song.analysis?.chords || null, beat, models: pitchModels() }, [signal.buffer]);
     });
     const fresh = (await getSong(song.id)) || song;
-    fresh.melody = { notes, version: 4, beat, created: Date.now() };
+    fresh.melody = { notes, version: 5, beat, created: Date.now() };
     fresh.unsaved = true;
     await saveSong(fresh);
     if (current?.id === song.id) { current.melody = fresh.melody; current.unsaved = true; renderBackup(); }
