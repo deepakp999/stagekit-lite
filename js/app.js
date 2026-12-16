@@ -1743,6 +1743,8 @@ async function findMelody() {
   if (!current.analysis) { try { await detectChords(); } catch {} }
   const song = current;
   pianoJob = song.id; renderPiano();
+  // Phones slow a backgrounded or dimmed page right down; keep the screen on while we work.
+  let wake = null; try { wake = await navigator.wakeLock?.request("screen"); } catch {}
   const bar = $("#pianoProg > div");
   try {
     let beat = null;
@@ -1769,7 +1771,7 @@ async function findMelody() {
     track("melody_done", { notes: notes.length });
     if (!notes.length) toast("Couldn't hear a clear melody in the singer's part.");
   } catch (e) { toast(e?.message || "Couldn't find the melody."); }
-  finally { pianoJob = null; bar.style.width = "0"; if (current?.id === song.id) renderPiano(); }
+  finally { try { wake?.release(); } catch {} pianoJob = null; bar.style.width = "0"; if (current?.id === song.id) renderPiano(); }
 }
 $("#pianoFind").onclick = findMelody;
 $("#pianoRedo").onclick = async () => { if (!current) return; current.melody = null; sheet = null; await saveSong(current); findMelody(); };

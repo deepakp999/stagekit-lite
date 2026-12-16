@@ -7,6 +7,7 @@ import { loadModelBytes } from "./model-cache.js";
 import { decodeSalience, votePitch, loudnessDb, trackNotes, segment, snapToBeat, dropOutliers } from "./melody-fuse.js";
 
 const CHUNK = 16000 * 20, PAD = 16000; // 20 s pieces with 1 s of context each side
+const SURE = 0.7; // FCPE confidence above which CREPE isn't asked (notes 95–97% identical, CREPE does ~22% of the work)
 
 self.onmessage = async (e) => {
   const { signal, models, key, beat, chords } = e.data;
@@ -16,6 +17,19 @@ self.onmessage = async (e) => {
     ort.env.wasm.numThreads = 1;
     const T = Math.floor(signal.length / 160) + 1;
     const tracks = [], used = [];
+    let fcpeConf = null, fcpeTrack = null, need = null;
+    // only where someone is singing: stretches louder than -50 dB (and within 45 dB of the loudest),
+    // joined across gaps under 1 s, with 0.5 s either side
+    const regions = [];
+    {
+      const db = loudnessDb(signal, T); let top = -120; for (const v of db) top = Math.max(top, v);
+      const on = (t) => db[t] > Math.max(-50, top - 45);
+      let s0 = -1, lastOn = -1e9;
+      for (let t = 0; t < T; t++) if (on(t)) { if (s0 < 0 || t - lastOn > 100) { if (s0 >= 0) regions.push([s0, lastOn]); s0 = t; } lastOn = t; }
+      if (s0 >= 0) regions.push([s0, lastOn]);
+      for (let i = 0; i < regions.length; i++) regions[i] = [Math.max(0, regions[i][0] - 50) * 160, Math.min(signal.length, (regions[i][1] + 50) * 160)];
+      if (!regions.length) regions.push([0, signal.length]);
+    }
     const nModels = models.length;
     for (let mi = 0; mi < nModels; mi++) {
       const m = models[mi];
@@ -25,8 +39,28 @@ self.onmessage = async (e) => {
       try { sess = await ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: ["wasm"], graphOptimizationLevel: "all" }); }
       catch { continue; } // a model that won't start on this device simply doesn't vote
       const sal = new Float32Array(T * 360);
-      for (let st = 0; st < signal.length; st += CHUNK) {
-        const a = Math.max(0, st - PAD), b = Math.min(signal.length, st + CHUNK + PAD);
+      if (m.kind === "crepe" && fcpeConf) {
+        // CREPE is by far the slowest model in the browser (it runs once per 10 ms frame), so it
+        // only checks the frames where FCPE is unsure, and only every other one of those.
+        const pick = [];
+        for (let t = 0; t < T; t += 2) if (need[t] || need[t + 1]) pick.push(t);
+        const fr = new Float32Array(512 * 1024);
+        for (let i = 0; i < pick.length; i += 512) {
+          const c = Math.min(512, pick.length - i);
+          for (let k = 0; k < c; k++) { const o = pick[i + k] * 160 - 512; for (let j = 0; j < 1024; j++) { const x = o + j; fr[k * 1024 + j] = x >= 0 && x < signal.length ? signal[x] : 0; } }
+          const r = await sess.run({ frames: new ort.Tensor("float32", fr.subarray(0, c * 1024), [c, 1024]) });
+          const d = r[sess.outputNames[0]].data;
+          for (let k = 0; k < c; k++) { const t = pick[i + k]; sal.set(d.subarray(k * 360, k * 360 + 360), t * 360); if (t + 1 < T) sal.set(d.subarray(k * 360, k * 360 + 360), (t + 1) * 360); }
+          self.postMessage({ progress: base + span * (0.4 + 0.6 * Math.min(1, (i + c) / Math.max(1, pick.length))), status: `Listening with ${m.label} (${mi + 1} of ${nModels})…` });
+        }
+        try { sess.release?.(); } catch {}
+        const tr = decodeSalience(sal, T, m.kind, m.threshold);
+        for (let t = 0; t < T; t++) if (!need[t]) tr[t] = fcpeConf[t] >= SURE ? fcpeTrack[t] : NaN; // FCPE is sure: it stands for both
+        tracks.push(tr); used.push(m.label + " (checks)");
+        continue;
+      }
+      for (const [rs, re] of regions) for (let st = rs; st < re; st += CHUNK) {
+        const a = Math.max(0, st - PAD), b = Math.min(signal.length, Math.min(re, st + CHUNK) + PAD);
         const piece = signal.subarray(a, b);
         let out, frames;
         if (m.kind === "crepe") {
@@ -45,15 +79,26 @@ self.onmessage = async (e) => {
           const r = await sess.run({ [sess.inputNames[0]]: new ort.Tensor("float32", new Float32Array(piece), [1, piece.length]) });
           out = r[sess.outputNames[0]].data; frames = out.length / 360;
         }
-        const f0 = Math.round((st - a) / 160), keep = Math.min(Math.ceil(CHUNK / 160), T - st / 160);
+        const f0 = Math.round((st - a) / 160), keep = Math.min(Math.ceil((Math.min(re, st + CHUNK) - st) / 160), T - Math.floor(st / 160));
         for (let f = 0; f < keep; f++) {
-          const src = f0 + f, dst = st / 160 + f;
+          const src = f0 + f, dst = Math.floor(st / 160) + f;
           if (src < frames && dst < T) sal.set(out.subarray(src * 360, src * 360 + 360), dst * 360);
         }
         self.postMessage({ progress: base + span * (0.4 + 0.6 * Math.min(1, (st + CHUNK) / signal.length)), status: `Listening with ${m.label} (${mi + 1} of ${nModels})…` });
       }
       try { sess.release?.(); } catch {}
-      tracks.push(decodeSalience(sal, T, m.kind, m.threshold)); used.push(m.label);
+      const tr = decodeSalience(sal, T, m.kind, m.threshold);
+      tracks.push(tr); used.push(m.label);
+      if (m.kind === "fcpe") {
+        // how sure FCPE is, frame by frame, and where the slower checker is needed
+        fcpeTrack = tr; fcpeConf = new Float32Array(T); need = new Uint8Array(T);
+        for (let t = 0; t < T; t++) { let bv = 0; for (let k = 0; k < 360; k++) bv = Math.max(bv, sal[t * 360 + k]); fcpeConf[t] = bv; }
+        for (let t = 0; t < T; t++) {
+          const unsure = fcpeConf[t] >= 0.15 && fcpeConf[t] < SURE;
+          const jump = t > 0 && tr[t] === tr[t] && tr[t - 1] === tr[t - 1] && Math.abs(tr[t] - tr[t - 1]) > 0.8;
+          if (unsure || jump) for (let d = -5; d <= 5; d++) if (t + d >= 0 && t + d < T) need[t + d] = 1;
+        }
+      }
     }
     if (!tracks.length) throw new Error("No pitch model could run on this device.");
     const p = votePitch(tracks, T);
