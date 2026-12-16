@@ -199,3 +199,50 @@ export function phrase(notes, beat) {
   }
   return n.filter((c) => c.end - c.start >= step * 0.99);
 }
+
+// Music-theory pass on the phrased line (key, chords, metre). Gentle: it only moves notes that are
+// short or a semitone off; anything held and clearly sung outside the key (Hindi film songs use
+// komal/tivra notes on purpose) is left alone.
+const MAJOR = [0, 2, 4, 5, 7, 9, 11], MINOR = [0, 2, 3, 5, 7, 8, 10, 11]; // minor incl. raised 7th
+const VALUES = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8]; // note lengths in beats
+export function theory(notes, { key, chords, beat } = {}) {
+  if (!notes?.length) return notes || [];
+  const B = beat?.beat || 0.5, t0 = beat?.firstDownbeat || 0;
+  const n = notes.map((x) => ({ ...x }));
+  const scale = key && key.root >= 0 ? new Set((key.minor ? MINOR : MAJOR).map((x) => (x + key.root) % 12)) : null;
+  const chordAt = (t) => chords?.find((c) => c.start <= t && t < c.end && c.root >= 0);
+  const tones = (c) => new Set(chordIntervals(c).map((x) => (c.root + x) % 12));
+  const near = (m, set) => [m - 1, m + 1].filter((x) => set.has(((x % 12) + 12) % 12));
+  // 4. lone octave jumps
+  for (let i = 1; i < n.length - 1; i++) {
+    const a = n[i - 1].midi, b = n[i].midi, c = n[i + 1].midi;
+    if (Math.abs(b - a) >= 10 && Math.abs(b - c) >= 10 && Math.sign(b - a) === Math.sign(b - c)) n[i].midi += b > a ? -12 : 12;
+  }
+  for (let i = 0; i < n.length; i++) {
+    const x = n[i], pc = ((x.midi % 12) + 12) % 12, dur = x.end - x.start;
+    const inKey = !scale || scale.has(pc);
+    const c = chordAt(x.start + 0.01), ct = c ? tones(c) : null;
+    const beatPos = (x.start - t0) / B, onStrong = Math.abs(beatPos - Math.round(beatPos)) < 0.13 && ((Math.round(beatPos) % 4) + 4) % 4 % 2 === 0;
+    // 2. strong beat, a semitone off a chord tone, not in key → chord tone
+    if (ct && onStrong && !inKey && !ct.has(pc)) { const opt = near(x.midi, ct); if (opt.length) { x.midi = pickClosest(opt, n[i - 1], n[i + 1]); continue; } }
+    // 1. short, out of key, a semitone from scale notes → scale (prefer a chord tone)
+    if (scale && !inKey && dur < B * 1.01) {
+      let opt = near(x.midi, scale);
+      if (ct && opt.some((m) => ct.has(((m % 12) + 12) % 12))) opt = opt.filter((m) => ct.has(((m % 12) + 12) % 12));
+      if (opt.length) x.midi = pickClosest(opt, n[i - 1], n[i + 1]);
+    }
+  }
+  // 3. musical lengths: each note's end snaps so its length is a common value (start is already on the grid)
+  if (beat?.beat) for (let i = 0; i < n.length; i++) {
+    const x = n[i], next = n[i + 1], len = (x.end - x.start) / B;
+    let best = VALUES[0]; for (const v of VALUES) if (Math.abs(v - len) < Math.abs(best - len)) best = v;
+    let end = x.start + best * B;
+    if (next && end > next.start) end = next.start;
+    x.end = Math.max(x.start + 0.25 * B, end);
+  }
+  return n;
+}
+function pickClosest(opts, prev, next) {
+  const ref = prev && next ? (prev.midi + next.midi) / 2 : prev ? prev.midi : next ? next.midi : opts[0];
+  return opts.reduce((a, b) => (Math.abs(b - ref) < Math.abs(a - ref) ? b : a));
+}

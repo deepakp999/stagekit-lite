@@ -10,7 +10,7 @@ import { PianoView, PianoSynth, chordNotesForStaff, melodyLift, chordRoot, split
 import { loadVexFlow, estimateBeat, buildScore, renderScore, scoreToPdf } from "./notation.js";
 import { separate, isModelCached, isLiteModelCached, isCleanModelCached, hasWebGPU } from "./separate.js";
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER, MDX } from "./config.js";
-import { phrase } from "./melody-fuse.js";
+import { phrase, theory } from "./melody-fuse.js";
 import { chordName, chordIntervals, keyName, keyUsesFlats, noteName } from "./chords.js";
 const CHORD_SR = 22050; // Basic Pitch rate
 const CHORDS_VERSION = 4;
@@ -19,8 +19,8 @@ const CHORDS_VERSION = 4;
 const phrased = { key: "", notes: [] };
 function melodyNotes(song) {
   const m = song?.melody; if (!m?.notes?.length) return [];
-  const k = `${song.id}|${m.created}|${m.notes.length}|${m.beat?.beat}|${m.beat?.firstDownbeat}`;
-  if (phrased.key !== k) { phrased.key = k; phrased.notes = phrase(m.notes, m.beat); }
+  const k = `${song.id}|${m.created}|${m.notes.length}|${m.beat?.beat}|${m.beat?.firstDownbeat}|${song.analysis?.version}|${song.analysis?.chords?.length}`;
+  if (phrased.key !== k) { phrased.key = k; phrased.notes = theory(phrase(m.notes, m.beat), { key: song.analysis?.key, chords: song.analysis?.chords, beat: m.beat }); }
   return phrased.notes;
 }
 // Older chord results are found again (and the piano's bar lines follow the new beat).
