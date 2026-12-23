@@ -51,7 +51,7 @@ export const MDX = {
   smallMb: 34,
 };
 
-// First-visit intro video (optional). A 45-90 second screen recording, muted, with captions burned in,
-// e.g. "intro/stagekit-intro.mp4". Empty = the intro shows a small built-in animation instead.
-export const INTRO_VIDEO = "";
-export const INTRO_POSTER = "";
+// First-visit intro video: a short screen walkthrough, muted, with captions burned in. It plays when someone
+// taps "Watch the 1-minute video" or reopens the intro. Empty = the intro shows only its built-in animation.
+export const INTRO_VIDEO = "intro/stagekit-intro.mp4";
+export const INTRO_POSTER = "intro/stagekit-intro-poster.jpg";

@@ -437,6 +437,8 @@ dialog { background: color-mix(in srgb, var(--panel) 78%, transparent) !importan
 .intro-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .intro-actions .btn { white-space: nowrap; }
 .intro-privacy { margin: 10px 0 0; }
+.intro-watch { margin-left: 6px; font-size: inherit; }
+.intro-watch .i { width: 13px; height: 13px; }
 .intro-video { width: 100%; border-radius: 14px; display: block; background: #000; aspect-ratio: 16 / 10; object-fit: cover; }
 .intro-line { margin: 0; text-align: center; max-width: 560px; color: var(--muted); }
 .intro-line b { color: var(--text); }
@@ -491,4 +493,5 @@ body.has-intro .dropzone strong { font-size: 1.05rem; }
   .intro-art { min-height: 0; padding: 10px; gap: 8px; }
   .intro-actions .btn { flex: 1; justify-content: center; }
   #songsView .intro-line { text-align: left; margin: 0 0 12px; }
+  body.has-intro #songsView > .upload { display: none; }
 }

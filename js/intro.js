@@ -2,7 +2,8 @@
 // - Inline welcome card on the empty home screen (not a pop-up, so it never covers the page or ads).
 //   Shown until the visitor hides it or adds a song; after that a one-line tagline stays.
 // - "What StageKit does" in the menu and a link in Help reopen it as a dialog.
-// - Set INTRO_VIDEO in config.js to show a short muted, captioned video in place of the animation.
+// - The card shows a small CSS animation (instant, nothing to download). When INTRO_VIDEO is set in
+//   config.js, "Watch the 1-minute video" and the reopened dialog play that muted, captioned video.
 import { INTRO_VIDEO, INTRO_POSTER } from "./config.js";
 import { hydrateIcons } from "./icons.js";
 
@@ -16,9 +17,9 @@ const STEPS = [
 ];
 
 function media(inDialog) {
-  if (INTRO_VIDEO) {
+  if (INTRO_VIDEO && inDialog) {
     const poster = INTRO_POSTER ? ` poster="${INTRO_POSTER}"` : "";
-    return `<video class="intro-video" src="${INTRO_VIDEO}"${poster} muted loop playsinline ${inDialog ? "controls autoplay" : "autoplay"} preload="metadata" aria-label="A one-minute video showing StageKit Lite in use"></video>`;
+    return `<video class="intro-video" src="${INTRO_VIDEO}"${poster} muted loop playsinline controls autoplay preload="metadata" aria-label="A one-minute video showing StageKit Lite in use"></video>`;
   }
   // A small animated mixer that acts out the three steps (CSS only, stops for reduced motion).
   return `<div class="intro-art" aria-hidden="true">
@@ -46,7 +47,7 @@ function cardHTML(inDialog) {
         <button class="btn primary" data-act="demo" data-i="play">Try the demo song</button>
         <button class="btn" data-act="add" data-i="plus">Add my own song</button>
       </div>
-      <p class="muted small intro-privacy">Nothing is uploaded. It all runs in your browser.</p>
+      <p class="muted small intro-privacy">Nothing is uploaded. It all runs in your browser.${INTRO_VIDEO && !inDialog ? ` <button class="linkbtn intro-watch" data-act="video" data-i="play">Watch the 1-minute video</button>` : ""}</p>
     </div>`;
 }
 
@@ -63,6 +64,7 @@ function wire(root, where) {
     if (where === "dialog") $dlg().close();
     if (act === "demo") opts.onDemo();
     else if (act === "add") opts.onAdd();
+    else if (act === "video") openIntro("card");
     else if (act === "hide") { state.hidden = true; seenSet(); render(); }
   }));
   hydrateIcons(root);
