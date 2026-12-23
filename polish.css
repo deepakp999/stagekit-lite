@@ -443,7 +443,7 @@ dialog { background: color-mix(in srgb, var(--panel) 78%, transparent) !importan
 .intro-line { margin: 0; text-align: center; max-width: 560px; color: var(--muted); }
 .intro-line b { color: var(--text); }
 .help-intro { margin: 0 0 4px; }
-.intro-dlg { max-width: 860px; width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; position: relative; background: var(--panel); padding: 26px; }
+.intro-dlg { max-width: 860px; width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; position: relative; padding: 26px; }
 .intro-dlg .intro-x { top: 8px; right: 8px; }
 .intro-dlg .intro-body h2 { padding-right: 28px; }
 body.has-intro #demoBtn, body.has-intro .demo-note, body.has-intro #library .none { display: none; }
