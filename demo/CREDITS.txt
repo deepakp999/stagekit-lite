@@ -7,3 +7,5 @@ Demo songs
    Changes: a 66-second excerpt (0:06–1:12) with fades.
 
 Both were separated into voice and music with UVR MDX-Net Inst HQ 3 and encoded as MP3.
+
+Intro video (intro/stagekit-intro.mp4): screens of StageKit Lite with the demo song; background music is the instrumental part of "Subah Ki Dhoop" (song 1 above).

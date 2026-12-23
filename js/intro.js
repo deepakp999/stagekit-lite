@@ -3,7 +3,7 @@
 //   Shown until the visitor hides it or adds a song; after that a one-line tagline stays.
 // - "What StageKit does" in the menu and a link in Help reopen it as a dialog.
 // - The card shows a small CSS animation (instant, nothing to download). When INTRO_VIDEO is set in
-//   config.js, "Watch the 1-minute video" and the reopened dialog play that muted, captioned video.
+//   config.js, "Watch the 1-minute video" and the reopened dialog play that captioned video, with soft music.
 import { INTRO_VIDEO, INTRO_POSTER } from "./config.js";
 import { hydrateIcons } from "./icons.js";
 
@@ -19,7 +19,7 @@ const STEPS = [
 function media(inDialog) {
   if (INTRO_VIDEO && inDialog) {
     const poster = INTRO_POSTER ? ` poster="${INTRO_POSTER}"` : "";
-    return `<video class="intro-video" src="${INTRO_VIDEO}"${poster} muted loop playsinline controls autoplay preload="metadata" aria-label="A one-minute video showing StageKit Lite in use"></video>`;
+    return `<video class="intro-video" src="${INTRO_VIDEO}"${poster} loop playsinline controls preload="auto" aria-label="A one-minute video showing StageKit Lite in use"></video>`;
   }
   // A small animated mixer that acts out the three steps (CSS only, stops for reduced motion).
   return `<div class="intro-art" aria-hidden="true">
@@ -99,6 +99,9 @@ export function openIntro(from = "menu") {
   wire(d, "dialog");
   d.showModal();
   d.querySelector("#introH")?.focus?.();
+  // Opened by a tap, so the video may start with its soft background music; if the browser says no, play muted.
+  const v = d.querySelector("video");
+  if (v) { v.volume = 0.6; v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); }
   opts.track?.("intro_open", { from });
 }
 
