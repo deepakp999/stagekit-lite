@@ -422,7 +422,7 @@ dialog { background: color-mix(in srgb, var(--panel) 78%, transparent) !importan
 
 /* ---------- first-visit intro (js/intro.js) ---------- */
 #empty { gap: 18px; align-content: center; padding: 8px 0 24px; }
-.intro-card { position: relative; width: min(820px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 22px; align-items: center;
+.intro-card { position: relative; width: min(860px, 100%); display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 22px; align-items: center;
   padding: 20px; border: 1px solid var(--line); border-radius: 22px; background: linear-gradient(180deg, var(--tint), transparent 55%), var(--raise); box-shadow: var(--hi), var(--sh-2); }
 .intro-card.in-dialog { border: 0; box-shadow: none; padding: 0; background: none; }
 .intro-x { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; color: var(--muted); z-index: 2; }
@@ -435,6 +435,7 @@ dialog { background: color-mix(in srgb, var(--panel) 78%, transparent) !importan
 .intro-steps b { display: block; font-size: .98rem; }
 .intro-steps small { display: block; color: var(--muted); font-size: .86rem; line-height: 1.4; margin-top: 1px; }
 .intro-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.intro-actions .btn { white-space: nowrap; }
 .intro-privacy { margin: 10px 0 0; }
 .intro-video { width: 100%; border-radius: 14px; display: block; background: #000; aspect-ratio: 16 / 10; object-fit: cover; }
 .intro-line { margin: 0; text-align: center; max-width: 560px; color: var(--muted); }
@@ -462,15 +463,17 @@ body.has-intro .dropzone strong { font-size: 1.05rem; }
 .ia-chip { font-size: .74rem; font-weight: 650; padding: 4px 9px; border-radius: 999px; background: var(--tint); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); opacity: 0; animation: ia-pop var(--loop) var(--ease) infinite; }
 .ia-chip.s { animation-delay: .35s; } .ia-chip.l { animation-delay: .7s; }
 .ia-caps { position: relative; height: 22px; margin-top: 2px; }
-.ia-caps span { position: absolute; inset: 0; font-size: .82rem; font-weight: 650; opacity: 0; animation: ia-cap var(--loop) linear infinite; }
-.ia-caps span:nth-child(2) { animation-delay: calc(var(--loop) / 3); } .ia-caps span:nth-child(3) { animation-delay: calc(var(--loop) * 2 / 3); }
+.ia-caps span { position: absolute; inset: 0; font-size: .82rem; font-weight: 650; opacity: 0; animation: ia-cap1 var(--loop) linear infinite; }
+.ia-caps span:nth-child(2) { animation-name: ia-cap2; } .ia-caps span:nth-child(3) { animation-name: ia-cap3; }
 @keyframes ia-drop { 0% { transform: translateY(-34px); opacity: 0; } 6%, 92% { transform: none; opacity: 1; } 100% { opacity: 0; } }
 @keyframes ia-split { 0%, 22% { opacity: 0; transform: translateY(-6px) scale(.98); } 30%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 @keyframes ia-wave { to { background-position: -50px 0; } }
 @keyframes ia-mute { 0%, 44% { background: var(--btn2); color: var(--muted); } 45%, 100% { background: var(--warn); color: #1b1203; } }
 @keyframes ia-fade { 0%, 44% { opacity: .75; } 50%, 100% { opacity: .12; } }
 @keyframes ia-pop { 0%, 62% { opacity: 0; transform: translateY(4px); } 68%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
-@keyframes ia-cap { 0% { opacity: 0; } 3%, 30% { opacity: 1; } 33.3%, 100% { opacity: 0; } }
+@keyframes ia-cap1 { 0% { opacity: 0; } 2%, 20% { opacity: 1; } 23%, 100% { opacity: 0; } }
+@keyframes ia-cap2 { 0%, 23% { opacity: 0; } 26%, 40% { opacity: 1; } 43%, 100% { opacity: 0; } }
+@keyframes ia-cap3 { 0%, 43% { opacity: 0; } 46%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .ia-row, .ia-file, .ia-chip { opacity: 1 !important; transform: none !important; }
   .ia-caps span:last-child { opacity: 1 !important; }
