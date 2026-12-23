@@ -441,7 +441,9 @@ dialog { background: color-mix(in srgb, var(--panel) 78%, transparent) !importan
 .intro-line { margin: 0; text-align: center; max-width: 560px; color: var(--muted); }
 .intro-line b { color: var(--text); }
 .help-intro { margin: 0 0 4px; }
-.intro-dlg { max-width: 840px; width: calc(100vw - 24px); position: relative; }
+.intro-dlg { max-width: 860px; width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; position: relative; background: var(--panel); padding: 26px; }
+.intro-dlg .intro-x { top: 8px; right: 8px; }
+.intro-dlg .intro-body h2 { padding-right: 28px; }
 body.has-intro #demoBtn, body.has-intro .demo-note, body.has-intro #library .none { display: none; }
 body.has-intro .dropzone { padding: 26px 40px; flex-direction: row; gap: 14px; }
 body.has-intro .dropzone .dz-icon { width: 44px; height: 44px; margin: 0; border-radius: 12px; }
@@ -481,6 +483,8 @@ body.has-intro .dropzone strong { font-size: 1.05rem; }
 
 @media (max-width: 760px) {
   .intro-card { grid-template-columns: 1fr; gap: 14px; padding: 14px; margin-bottom: 14px; border-radius: 18px; }
+  .intro-card.in-dialog { margin: 0; }
+  .intro-dlg { padding: 16px; }
   .intro-card .intro-media { order: 2; }
   .intro-card .intro-body { order: 1; }
   .intro-body h2 { font-size: 1.3rem; padding-right: 28px; }
