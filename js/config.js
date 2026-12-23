@@ -50,3 +50,8 @@ export const MDX = {
     .map((p) => new URL(p, self.location.origin).href),
   smallMb: 34,
 };
+
+// First-visit intro video (optional). A 45-90 second screen recording, muted, with captions burned in,
+// e.g. "intro/stagekit-intro.mp4". Empty = the intro shows a small built-in animation instead.
+export const INTRO_VIDEO = "";
+export const INTRO_POSTER = "";

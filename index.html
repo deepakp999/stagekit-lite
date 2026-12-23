@@ -25,8 +25,8 @@
   <script>try { const t = localStorage.getItem("skl-theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); document.documentElement.dataset.theme = t; } catch {}</script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=20261213b">
-  <link rel="stylesheet" href="polish.css?v=20261213b">
+  <link rel="stylesheet" href="style.css?v=20261223a">
+  <link rel="stylesheet" href="polish.css?v=20261223a">
 </head>
 <body class="view-songs">
   <div id="iabBanner" class="iab" hidden role="note">
@@ -49,6 +49,7 @@
         <button id="saveSong" class="needs-song" role="menuitem">Save song file</button>
         <button id="reset" class="needs-song" role="menuitem" data-i="back">Reset key &amp; speed</button>
         <button id="unsplitBtn" class="needs-song" role="menuitem" hidden data-i="undo">Back to full mix</button>
+        <button id="introBtn" role="menuitem" data-i="play">What StageKit does</button>
         <button id="aiBtn" role="menuitem" data-i="cpu">How the AI works</button>
         <a id="starBtn" class="menulink" role="menuitem" href="https://github.com/deepakp999/stagekit-lite" target="_blank" rel="noopener" data-i="star">Star on GitHub <span id="starCount"></span></a>
         <button id="helpBtn" role="menuitem" data-i="help">Help</button>
@@ -90,6 +91,8 @@
 
     <section id="stage">
       <div id="empty">
+        <div id="introCard" class="intro-card" hidden></div>
+        <p id="introLine" class="intro-line" hidden><b>Sing or play along to any song.</b> Take the singer out, change the key, slow it down. <button id="introLineBtn" class="linkbtn">See how it works</button></p>
         <label id="dropzone" class="dropzone" tabindex="0">
           <input id="file2" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.zip,application/zip" multiple hidden>
           <div class="dz-icon" aria-hidden="true" data-i="upload"></div>
@@ -335,6 +338,7 @@
 
   <dialog id="help">
     <h2>Help</h2>
+    <p class="help-intro">New here? <button id="helpIntro" class="linkbtn">See what StageKit does</button></p>
     <ul>
       <li><b>Practice</b> switch: turns on loop, 3-2-1 start, speed-up and guide voice. Leave it off for a clean player when performing.</li>
       <li><b>Key ±</b> changes pitch, <b>Speed ±</b> changes tempo. Each works without affecting the other.</li>
@@ -348,6 +352,8 @@
     <p class="muted small"><kbd>Space</kbd> play · <kbd>←</kbd><kbd>→</kbd> 5 s · <kbd>↑</kbd><kbd>↓</kbd> key · <kbd>A</kbd><kbd>B</kbd> loop</p>
     <form method="dialog"><button class="btn primary">Got it</button></form>
   </dialog>
+
+  <dialog id="intro" class="intro-dlg" aria-labelledby="introH"></dialog>
 
   <dialog id="aiInfo" class="aiinfo">
     <h2 tabindex="-1">AI that runs on your device</h2>
@@ -395,6 +401,6 @@
     <form method="dialog"><button class="btn">Close</button></form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=20261216b"></script>
+  <script type="module" src="js/app.js?v=20261223a"></script>
 </body>
 </html>

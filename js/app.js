@@ -12,6 +12,7 @@ import { separate, isModelCached, isLiteModelCached, isCleanModelCached, hasWebG
 import { MODEL_SIZE_MB, WHISPER_MODELS, WHISPER_CACHE, SPLEETER, MDX } from "./config.js";
 import { phrase, theory } from "./melody-fuse.js";
 import { chordName, chordIntervals, keyName, keyUsesFlats, noteName } from "./chords.js";
+import { initIntro, updateIntro, openIntro } from "./intro.js";
 const CHORD_SR = 22050; // Basic Pitch rate
 const CHORDS_VERSION = 4;
 // Melody as a pianist plays it (ornaments folded in, legato, on the beat). Raw notes stay saved,
@@ -58,6 +59,7 @@ async function renderLibrary() {
   const ul = $("#library");
   ul.innerHTML = songs.length ? "" : `<li class="muted small none">Songs you add appear here.</li><li class="none"><button class="btn demo" data-i="play">Try a demo song</button></li>`;
   ul.querySelector(".demo")?.addEventListener("click", () => pickDemo());
+  updateIntro(songs.length);
   hydrateIcons(ul);
   for (const s of songs) {
     const li = document.createElement("li");
@@ -1447,6 +1449,9 @@ $("#driveDisconnect").onclick = disconnectDrive;
 $("#driveSave").onclick = saveToDrive;
 if (matchMedia("(pointer: coarse)").matches) document.querySelectorAll(".pick-verb").forEach((e) => (e.textContent = "or tap to choose"));
 $("#helpBtn").onclick = () => $("#help").showModal();
+initIntro({ onDemo: () => pickDemo(), onAdd: () => $("#file").click(), track });
+$("#introBtn").onclick = () => openIntro("menu");
+$("#helpIntro").onclick = () => { $("#help").close(); openIntro("help"); };
 $("#aiBtn").onclick = () => { const d = $("#aiInfo"); d.showModal(); d.scrollTop = 0; d.querySelector("h2").focus?.(); };
 
 // ---------- layout: views, tabs, menu, dock ----------

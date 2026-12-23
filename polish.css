@@ -419,3 +419,69 @@ dialog { background: color-mix(in srgb, var(--panel) 78%, transparent) !importan
 
 .sync-row{display:flex;align-items:center;gap:8px;margin:10px 0 4px}
 .sync-row strong{min-width:56px;text-align:center;font-variant-numeric:tabular-nums}
+
+/* ---------- first-visit intro (js/intro.js) ---------- */
+#empty { gap: 18px; align-content: center; padding: 8px 0 24px; }
+.intro-card { position: relative; width: min(820px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 22px; align-items: center;
+  padding: 20px; border: 1px solid var(--line); border-radius: 22px; background: linear-gradient(180deg, var(--tint), transparent 55%), var(--raise); box-shadow: var(--hi), var(--sh-2); }
+.intro-card.in-dialog { border: 0; box-shadow: none; padding: 0; background: none; }
+.intro-x { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; color: var(--muted); z-index: 2; }
+.intro-x .i { width: 18px; height: 18px; }
+.intro-kicker { margin: 0 0 4px; color: var(--accent); font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.intro-body h2 { margin: 0 0 12px; font-size: 1.55rem; line-height: 1.2; letter-spacing: -.02em; outline: none; }
+.intro-steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 10px; }
+.intro-steps li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; margin: 0; }
+.intro-steps .n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: .82rem; font-weight: 700; background: var(--accent); color: var(--accent-ink); }
+.intro-steps b { display: block; font-size: .98rem; }
+.intro-steps small { display: block; color: var(--muted); font-size: .86rem; line-height: 1.4; margin-top: 1px; }
+.intro-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.intro-privacy { margin: 10px 0 0; }
+.intro-video { width: 100%; border-radius: 14px; display: block; background: #000; aspect-ratio: 16 / 10; object-fit: cover; }
+.intro-line { margin: 0; text-align: center; max-width: 560px; color: var(--muted); }
+.intro-line b { color: var(--text); }
+.help-intro { margin: 0 0 4px; }
+.intro-dlg { max-width: 840px; width: calc(100vw - 24px); position: relative; }
+body.has-intro #demoBtn, body.has-intro .demo-note, body.has-intro #library .none { display: none; }
+body.has-intro .dropzone { padding: 26px 40px; flex-direction: row; gap: 14px; }
+body.has-intro .dropzone .dz-icon { width: 44px; height: 44px; margin: 0; border-radius: 12px; }
+body.has-intro .dropzone strong { font-size: 1.05rem; }
+
+/* animated mini mixer that acts out the three steps; one 9 s loop */
+.intro-art { --loop: 9s; position: relative; border-radius: 14px; padding: 14px; background: var(--sunk); border: 1px solid var(--line); min-height: 236px; display: grid; gap: 10px; align-content: start; overflow: hidden; }
+.ia-song { height: 30px; }
+.ia-file { display: inline-block; font-size: .8rem; font-weight: 600; padding: 6px 10px; border-radius: 9px; background: var(--raise); border: 1px solid var(--line); animation: ia-drop var(--loop) var(--ease) infinite; }
+.ia-rows { display: grid; gap: 6px; }
+.ia-row { display: grid; grid-template-columns: 54px 1fr 24px; gap: 8px; align-items: center; font-size: .74rem; padding: 6px 8px; border-radius: 9px; background: var(--raise); border: 1px solid var(--line); animation: ia-split var(--loop) var(--ease) infinite both; }
+.ia-row:nth-child(2) { animation-delay: .12s; } .ia-row:nth-child(3) { animation-delay: .24s; } .ia-row:nth-child(4) { animation-delay: .36s; }
+.ia-row b { font-weight: 650; }
+.ia-wave { height: 14px; border-radius: 4px; background: repeating-linear-gradient(90deg, var(--accent) 0 2px, transparent 2px 5px); -webkit-mask: linear-gradient(0deg, #000 30%, transparent 30%, transparent 70%, #000 70%), radial-gradient(#000, #000); opacity: .75; animation: ia-wave 1.2s linear infinite; background-size: 50px 100%; }
+.ia-row em { font-style: normal; font-weight: 700; font-size: .7rem; text-align: center; padding: 3px 0; border-radius: 6px; background: var(--btn2); color: var(--muted); }
+.ia-row.voc em { animation: ia-mute var(--loop) steps(1) infinite; }
+.ia-row.voc .ia-wave { animation: ia-wave 1.2s linear infinite, ia-fade var(--loop) var(--ease) infinite; }
+.ia-chips { display: flex; gap: 6px; flex-wrap: wrap; min-height: 26px; }
+.ia-chip { font-size: .74rem; font-weight: 650; padding: 4px 9px; border-radius: 999px; background: var(--tint); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); opacity: 0; animation: ia-pop var(--loop) var(--ease) infinite; }
+.ia-chip.s { animation-delay: .35s; } .ia-chip.l { animation-delay: .7s; }
+.ia-caps { position: relative; height: 22px; margin-top: 2px; }
+.ia-caps span { position: absolute; inset: 0; font-size: .82rem; font-weight: 650; opacity: 0; animation: ia-cap var(--loop) linear infinite; }
+.ia-caps span:nth-child(2) { animation-delay: calc(var(--loop) / 3); } .ia-caps span:nth-child(3) { animation-delay: calc(var(--loop) * 2 / 3); }
+@keyframes ia-drop { 0% { transform: translateY(-34px); opacity: 0; } 6%, 92% { transform: none; opacity: 1; } 100% { opacity: 0; } }
+@keyframes ia-split { 0%, 22% { opacity: 0; transform: translateY(-6px) scale(.98); } 30%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes ia-wave { to { background-position: -50px 0; } }
+@keyframes ia-mute { 0%, 44% { background: var(--btn2); color: var(--muted); } 45%, 100% { background: var(--warn); color: #1b1203; } }
+@keyframes ia-fade { 0%, 44% { opacity: .75; } 50%, 100% { opacity: .12; } }
+@keyframes ia-pop { 0%, 62% { opacity: 0; transform: translateY(4px); } 68%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes ia-cap { 0% { opacity: 0; } 3%, 30% { opacity: 1; } 33.3%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ia-row, .ia-file, .ia-chip { opacity: 1 !important; transform: none !important; }
+  .ia-caps span:last-child { opacity: 1 !important; }
+}
+
+@media (max-width: 760px) {
+  .intro-card { grid-template-columns: 1fr; gap: 14px; padding: 14px; margin-bottom: 14px; border-radius: 18px; }
+  .intro-card .intro-media { order: 2; }
+  .intro-card .intro-body { order: 1; }
+  .intro-body h2 { font-size: 1.3rem; padding-right: 28px; }
+  .intro-art { min-height: 0; padding: 10px; gap: 8px; }
+  .intro-actions .btn { flex: 1; justify-content: center; }
+  #songsView .intro-line { text-align: left; margin: 0 0 12px; }
+}
