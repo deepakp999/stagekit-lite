@@ -1942,7 +1942,7 @@ function setPractice(on) {
 $("#practiceBtn").onclick = () => setPractice(!practice);
 const DEMOS = [
   { file: "subah-ki-dhoop", title: "Subah Ki Dhoop", lang: "Hindi", note: "With synced lyrics" },
-  { file: "kalvilakku", title: "Kalvilakku (കൽവിളക്ക്)", lang: "Malayalam", note: "Original song made with Mozart AI" },
+  { file: "kalvilakku", title: "Kalvilakku (കൽവിളക്ക്)", lang: "Malayalam", note: "Original song made with Mozart AI, with synced lyrics" },
   { file: "honey-just-dont", title: "Honey Just Don't", lang: "English", note: "By Ciera Hoover, remix by Stefan Kartenburg (CC BY 3.0)" },
 ];
 function pickDemo() {
