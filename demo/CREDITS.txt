@@ -6,6 +6,8 @@ Demo songs
    Licensed under Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/). Source: https://opengameart.org/node/110830
    Changes: a 66-second excerpt (0:06–1:12) with fades.
 
-Both were separated into voice and music with UVR MDX-Net Inst HQ 3 and encoded as MP3.
+3. "Kalvilakku" (Malayalam) — an original song made for StageKit Lite with Mozart AI (23 Dec 2026). A 39-second excerpt (0:25–1:04) with fades.
+
+All three were separated into voice and music with UVR MDX-Net Inst HQ 3 and encoded as MP3.
 
 Intro video (intro/stagekit-intro.mp4): screens of StageKit Lite with the demo song; background music is a tabla instrumental version of "Subah Ki Dhoop" (song 1 above), made for StageKit Lite with Mozart AI.
