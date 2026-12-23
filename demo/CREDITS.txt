@@ -8,4 +8,4 @@ Demo songs
 
 Both were separated into voice and music with UVR MDX-Net Inst HQ 3 and encoded as MP3.
 
-Intro video (intro/stagekit-intro.mp4): screens of StageKit Lite with the demo song; background music is the instrumental part of "Subah Ki Dhoop" (song 1 above).
+Intro video (intro/stagekit-intro.mp4): screens of StageKit Lite with the demo song; background music is a tabla instrumental recorded for StageKit Lite by its maker.
