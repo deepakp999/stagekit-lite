@@ -14,6 +14,7 @@ const STEPS = [
   ["Add a song", "Any MP3 or audio file you have, or our demo song."],
   ["Split it into parts", "AI separates the voice from the music, right on your device."],
   ["Practise your way", "Take the singer out, change the key, slow it down, loop a hard bit, follow chords and lyrics."],
+  ["Learn the tune", "See the melody as falling piano notes or sheet music, and hear it played on piano."],
 ];
 
 function media(inDialog) {
@@ -30,7 +31,7 @@ function media(inDialog) {
       <div class="ia-row"><b>Bass</b><i class="ia-wave"></i><em>M</em></div>
       <div class="ia-row"><b>Music</b><i class="ia-wave"></i><em>M</em></div>
     </div>
-    <div class="ia-chips"><span class="ia-chip k">Key −2</span><span class="ia-chip s">Speed 85%</span><span class="ia-chip l">♫ Lyrics</span></div>
+    <div class="ia-chips"><span class="ia-chip k">Key −2</span><span class="ia-chip s">Speed 85%</span><span class="ia-chip l">♫ Lyrics</span><span class="ia-chip n">🎹 Notes</span></div>
     <div class="ia-caps"><span>1 · Add a song</span><span>2 · It splits into parts</span><span>3 · Mute the singer, change key, slow down</span></div>
   </div>`;
 }

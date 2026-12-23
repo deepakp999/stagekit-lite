@@ -465,7 +465,7 @@ body.has-intro .dropzone strong { font-size: 1.05rem; }
 .ia-row.voc .ia-wave { animation: ia-wave 1.2s linear infinite, ia-fade var(--loop) var(--ease) infinite; }
 .ia-chips { display: flex; gap: 6px; flex-wrap: wrap; min-height: 26px; }
 .ia-chip { font-size: .74rem; font-weight: 650; padding: 4px 9px; border-radius: 999px; background: var(--tint); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); opacity: 0; animation: ia-pop var(--loop) var(--ease) infinite; }
-.ia-chip.s { animation-delay: .35s; } .ia-chip.l { animation-delay: .7s; }
+.ia-chip.s { animation-delay: .35s; } .ia-chip.l { animation-delay: .7s; } .ia-chip.n { animation-delay: 1.05s; }
 .ia-caps { position: relative; height: 22px; margin-top: 2px; }
 .ia-caps span { position: absolute; inset: 0; font-size: .82rem; font-weight: 650; opacity: 0; animation: ia-cap1 var(--loop) linear infinite; }
 .ia-caps span:nth-child(2) { animation-name: ia-cap2; } .ia-caps span:nth-child(3) { animation-name: ia-cap3; }
