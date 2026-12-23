@@ -465,6 +465,7 @@ async function openSong(id) {
     renderLibrary();
     renderPractice();
     renderBackup();
+    renderDemoWelcome();
     pianoSynth?.stopAll(); if (activeTab === "piano") renderPiano();
     if (st.semitones || (st.tempo && st.tempo !== 1)) await applyKeyTempo();
   } catch (e) {
@@ -1610,7 +1611,17 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Escape") clearLoop();
 });
 
-renderLibrary();
+// On a computer, a first-time visitor lands on the demo song, already open, with a welcome strip.
+// Once per browser. Phones keep the welcome card on the home screen.
+(async () => {
+  await renderLibrary();
+  const KEY = "skl-demo-auto-v1";
+  let done = false; try { done = !!localStorage.getItem(KEY); } catch {}
+  if (done || matchMedia("(max-width: 760px)").matches || current) return;
+  if ((await listSongs()).length) return;
+  try { localStorage.setItem(KEY, "1"); } catch {}
+  await loadDemo(DEMOS[0], { auto: true });
+})();
 updateLabels();
 tick();
 // ---------- live equalizer behind the play button: follows the actual sound ----------
@@ -1946,7 +1957,7 @@ function pickDemo() {
   }
   dlg.showModal();
 }
-async function loadDemo(d = DEMOS[0]) {
+async function loadDemo(d = DEMOS[0], { auto = false } = {}) {
   setBusy("Loading the demo song…");
   try {
     const res = await fetch(`demo/${d.file}.stagekit.zip`);
@@ -1955,11 +1966,17 @@ async function loadDemo(d = DEMOS[0]) {
     await renderLibrary();
     await openSong(song.id);
     setTab("mix");
-    track("demo_open", { song: d.file });
-    toast("Demo loaded. Press play, then tap M on Vocals to take the singer out and sing along yourself.");
+    track("demo_open", { song: d.file, auto: auto ? 1 : 0 });
+    if (auto) { demoWelcomeFor = song.id; renderDemoWelcome(); }
+    else toast("Demo loaded. Press play, then tap M on Vocals to take the singer out and sing along yourself.");
   } catch (e) { toast(e?.message || "Couldn't open the demo song in this browser."); } finally { setBusy(null); }
 }
 $("#demoBtn").onclick = pickDemo;
+// Welcome strip above the auto-opened demo (computers, first visit). Shown only on that song.
+let demoWelcomeFor = null;
+function renderDemoWelcome() { $("#demoWelcome").hidden = !demoWelcomeFor || current?.id !== demoWelcomeFor; }
+$("#dwClose").onclick = () => { demoWelcomeFor = null; renderDemoWelcome(); track("demo_welcome_close"); };
+$("#dwVideo").onclick = () => openIntro("demo");
 $("#countInBtn").onclick = () => { countIn = !countIn; try { localStorage.setItem("skl-countin", countIn ? "1" : "0"); } catch {} renderPractice(); };
 $("#speedUpBtn").onclick = () => {
   speedUp = !speedUp; loopReps = 0;

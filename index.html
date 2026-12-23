@@ -26,7 +26,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="style.css?v=20261223b">
-  <link rel="stylesheet" href="polish.css?v=20261223b">
+  <link rel="stylesheet" href="polish.css?v=20261223c">
 </head>
 <body class="view-songs">
   <div id="iabBanner" class="iab" hidden role="note">
@@ -104,6 +104,11 @@
       </div>
 
       <div id="player" hidden>
+        <div id="demoWelcome" class="backup demo-welcome" hidden role="note">
+          <span data-i="sparkles" class="bk-i"></span>
+          <span class="bk-t"><b>Welcome to StageKit Lite.</b> This demo song is ready: press play, then tap <b>M</b> on Vocals to take the singer out and sing along. Try Key and Speed below. <button id="dwVideo" class="linkbtn">Watch the 1-minute video</button></span>
+          <button id="dwClose" class="iconbtn" aria-label="Close" title="Close" data-i="x"></button>
+        </div>
         <div id="backupNote" class="backup" hidden role="status">
           <span data-i="cloud" class="bk-i"></span>
           <span class="bk-t"><b>Keep a copy.</b> <span id="backupText">This song's parts are only saved in this browser.</span></span>
@@ -401,6 +406,6 @@
     <form method="dialog"><button class="btn">Close</button></form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=20261223b"></script>
+  <script type="module" src="js/app.js?v=20261223c"></script>
 </body>
 </html>
